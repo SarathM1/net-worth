@@ -25,6 +25,7 @@ import io.github.sarathm1.networth.ui.components.Note
 import io.github.sarathm1.networth.ui.components.PageMargin
 import io.github.sarathm1.networth.ui.components.PinnedAction
 import io.github.sarathm1.networth.ui.components.SectionHeading
+import io.github.sarathm1.networth.ui.dashboard.DashboardScreen
 import io.github.sarathm1.networth.ui.household.HouseholdScreen
 import io.github.sarathm1.networth.ui.theme.LedgerTheme
 import io.github.sarathm1.networth.ui.update.UpdateScreen
@@ -50,11 +51,7 @@ fun AppShell() {
 
     Column(Modifier.fillMaxSize().background(LocalLedgerColors.current.paper).statusBarsPadding().navigationBarsPadding()) {
         when (current) {
-            Destination.Dashboard -> {
-                LedgerTopBar("NetWorth", onBack = null, action = "Settings") { open(Destination.Settings) }
-                Placeholder("Household net worth", "The front page arrives with “Dashboard front page”.", Modifier.weight(1f))
-                PinnedAction("Update this month →") { open(Destination.Update) }
-            }
+            Destination.Dashboard -> DashboardScreen(onUpdate = { open(Destination.Update) }, onSettings = { open(Destination.Settings) })
             Destination.Update -> UpdateScreen(onExit = back)
             Destination.Household -> HouseholdScreen(onExit = back)
             Destination.Settings -> {
