@@ -25,8 +25,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge() // edge-to-edge is mandatory when targeting API 35+
-        // PROTOTYPE (branch prototype/management): host the management variants instead of HomeScreen.
-        setContent { io.github.sarathm1.networth.prototype.manage.ManagePrototypeHost(intent.getStringExtra("variant")) }
+        // PROTOTYPE (branch prototype/settings): host the settings/status variants instead of HomeScreen.
+        setContent { io.github.sarathm1.networth.prototype.settings.SettingsPrototypeHost(intent.getStringExtra("variant")) }
     }
 }
 
