@@ -123,4 +123,17 @@ class SnapshotsTest {
         assertEquals(nov, update.prefilledFrom)
         assertEquals(mapOf(gold to 6_00_000L, rd to 1_00_000L), update.values)
     }
+
+    @Test fun `net worth and its change follow the values being entered`() = runTest {
+        val flat = account("Flat", "property")
+        val loan = account("Home loan", "home-loan")
+        ledger.record(oct, mapOf(flat to 85_00_000, loan to 42_50_000))
+
+        val update = ledger.monthUpdate(dec).first()
+        val edited = update.values + (loan to 42_10_000)
+        assertEquals(42_90_000L, update.netWorth(edited))
+        assertEquals(oct, update.previous?.month)
+        assertEquals(42_50_000L, update.previous?.netWorth)
+        assertEquals("nothing before the first month", null, ledger.monthUpdate(oct).first().previous)
+    }
 }

@@ -14,7 +14,12 @@ data class MonthUpdate(
     val accounts: List<Account>,
     /** Starting values, by Account ID. */
     val values: Map<String, Long>,
-)
+    /** The recorded month before this one, which the change in net worth is measured against. */
+    val previous: Snapshot?,
+) {
+    /** Household net worth if [values] were recorded. */
+    fun netWorth(values: Map<String, Long>) = netWorth(accounts, values)
+}
 
 internal fun monthUpdate(month: YearMonth, accounts: List<Account>, snapshots: List<Snapshot>): MonthUpdate {
     val recorded = snapshots.firstOrNull { it.month == month }
@@ -28,5 +33,6 @@ internal fun monthUpdate(month: YearMonth, accounts: List<Account>, snapshots: L
         prefilledFrom = if (recorded == null) earlier.lastOrNull()?.month else null,
         accounts = present,
         values = recorded?.values ?: carried.filterKeys { id -> present.any { it.id == id } },
+        previous = earlier.lastOrNull(),
     )
 }
