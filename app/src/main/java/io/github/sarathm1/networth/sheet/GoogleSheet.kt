@@ -2,8 +2,7 @@ package io.github.sarathm1.networth.sheet
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.net.URLEncoder
 
 private const val SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 
@@ -19,9 +18,17 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         val created = JSONObject(google.call("POST", SHEETS, JSONObject().put("properties",
             JSONObject().put("title", title).put("locale", LOCALE).put("timeZone", "Asia/Kolkata"))
             .put("sheets", JSONArray().put(JSONObject().put("properties", JSONObject().put("title", "Overview"))))))
-        val id = created.getString("spreadsheetId")
-        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$id?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
-        return id
+        return created.getString("spreadsheetId").also { claim(it) }
+    }
+
+    override suspend fun claim(sheetId: String) {
+        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
+    }
+
+    override suspend fun find(): String? {
+        val q = "appProperties has { key='networth' and value='$tag' } and trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet'"
+        val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(q, "UTF-8")}&orderBy=createdTime%20desc&pageSize=1&fields=files(id)"
+        return JSONObject(google.call("GET", url)).optJSONArray("files").objects().firstOrNull()?.getString("id")
     }
 
     override suspend fun write(sheetId: String, tabs: List<Tab>) {
@@ -52,11 +59,27 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         }
         google.call("POST", "$SHEETS/$sheetId:batchUpdate", JSONObject().put("requests", requests))
     }
+
+    override suspend fun read(sheetId: String): Map<String, List<List<Cell>>> {
+        val sheets = JSONObject(google.call("GET", "$SHEETS/$sheetId?includeGridData=true&fields=sheets(properties(title),data(rowData(values(effectiveValue))))"))
+            .optJSONArray("sheets").objects()
+        return sheets.associate { s ->
+            s.getJSONObject("properties").getString("title") to s.optJSONArray("data").objects().flatMap { it.optJSONArray("rowData").objects() }.map { row ->
+                row.optJSONArray("values").objects().map { v ->
+                    val value = v.optJSONObject("effectiveValue")
+                    when {
+                        value == null -> Cell.Empty
+                        value.has("numberValue") -> Cell.Raw(value.getDouble("numberValue"))
+                        value.has("stringValue") -> Cell.Text(value.getString("stringValue"))
+                        value.has("boolValue") -> Cell.Text(value.getBoolean("boolValue").toString())
+                        else -> Cell.Empty
+                    }
+                }
+            }
+        }
+    }
 }
 
-/** Sheets counts days from 30 December 1899. */
-private val EPOCH = LocalDate.of(1899, 12, 30)
-private fun serial(date: LocalDate) = ChronoUnit.DAYS.between(EPOCH, date)
 
 private fun cell(cell: Cell, header: Boolean): JSONObject {
     val format = JSONObject()
@@ -73,6 +96,7 @@ private fun cell(cell: Cell, header: Boolean): JSONObject {
         is Cell.Month -> number(serial(cell.month.atDay(1)), "DATE", "mmm yyyy")
         is Cell.Date -> number(serial(cell.date), "DATE", "d mmm yyyy")
         is Cell.Percent -> number(cell.percent / 100.0, "PERCENT", "0%")
+        is Cell.Raw -> number(cell.number)
     }
     return JSONObject().apply { value?.let { put("userEnteredValue", it) }; put("userEnteredFormat", format) }
 }

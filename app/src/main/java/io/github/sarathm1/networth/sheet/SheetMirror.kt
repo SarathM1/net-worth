@@ -39,11 +39,31 @@ class SheetMirror(
     private val title: String,
     private val clock: () -> Instant = Instant::now,
 ) {
-    /** Creates the Household's Sheet in [email]'s Drive and fills it. */
+    /**
+     * Links [email]'s Drive. An empty phone restores the newest Sheet the app made there, if any;
+     * otherwise the app creates the Household's Sheet and fills it.
+     */
     suspend fun connect(email: String? = null) {
+        val household = ledger.export.first()
+        if (household.members.isEmpty() && household.accounts.isEmpty() && household.stored.isEmpty()) {
+            sheet.find()?.let { restore(it, email); return }
+        }
         val id = sheet.create(title)
         store.update { it.copy(sheetId = id, email = email, revision = 0, pushedAt = null, pushedHash = null) }
         push()
+    }
+
+    /**
+     * Replaces everything on this phone with the Household in Sheet [sheetId], which becomes this
+     * phone's Sheet. The phone then signs the Sheet as its editing device, carrying on its revisions.
+     */
+    suspend fun restore(sheetId: String, email: String? = null): PushResult {
+        val tabs = sheet.read(sheetId)
+        ledger.replaceAll(readHousehold(tabs))
+        sheet.claim(sheetId)
+        val revision = readMeta(tabs)["revision"]?.toLongOrNull() ?: 0
+        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false) }
+        return push()
     }
 
     val status: Flow<MirrorStatus> = combine(store.state, ledger.export) { state, household ->

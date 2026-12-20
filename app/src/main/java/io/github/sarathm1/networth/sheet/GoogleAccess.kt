@@ -47,6 +47,26 @@ class GoogleAccess(private val context: Context) {
         return result.accessToken != null
     }
 
+    /**
+     * Shows Google's file picker, limited to Sheets, and returns the picked Sheet's ID, or null if
+     * the owner backed out. Picking grants `drive.file` access to that one file.
+     */
+    suspend fun pick(show: suspend (IntentSender) -> Intent?): String? {
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(DRIVE_FILE)))
+            .setOptOutIncludingGrantedScopes(true)
+            .setPrompt(AuthorizationRequest.Prompt.CONSENT)
+            .addResourceParameter(AuthorizationRequest.ResourceParameter.PICKER_OAUTH_TRIGGER, "true")
+            .addResourceParameter(AuthorizationRequest.ResourceParameter.PICKER_MIMETYPES, "application/vnd.google-apps.spreadsheet")
+            .build()
+        var result = client.authorize(request).await()
+        if (result.hasResolution()) {
+            val data = show(result.pendingIntent!!.intentSender) ?: return null
+            result = client.getAuthorizationResultFromIntent(data)
+        }
+        return result.tokenResponseParams?.getString("picked_file_ids")?.split(',')?.map(String::trim)?.firstOrNull(String::isNotEmpty)
+    }
+
     /** The signed-in account's address; `drive.file` alone doesn't give it, Drive's `about` does. */
     suspend fun email(): String = JSONObject(call("GET", "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)")).getJSONObject("user").getString("emailAddress")
 
