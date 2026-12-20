@@ -86,4 +86,16 @@ class SnapshotsTest {
         assertEquals(listOf("Gold", "New FD"), december.accounts.map { it.name })
         assertEquals("no value yet", null, december.values[deposit])
     }
+
+    @Test fun `a month can't be recorded while one of its Accounts has no value`() = runTest {
+        val gold = account("Gold", "gold")
+        account("New FD", "fd", from = dec)
+
+        val refusal = runCatching { ledger.record(dec, mapOf(gold to 6_12_000)) }.exceptionOrNull()
+        assertEquals("New FD needs a value", (refusal as? RuleBroken)?.message)
+        assertEquals(emptyList<Snapshot>(), ledger.snapshots.first())
+
+        ledger.record(nov, mapOf(gold to 6_00_000)) // New FD isn't in November
+        assertEquals(listOf(nov), ledger.snapshots.first().map { it.month })
+    }
 }
