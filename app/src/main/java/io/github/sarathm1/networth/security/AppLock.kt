@@ -26,7 +26,12 @@ class AppLock {
     /** The system prompt opens by itself once per visit; after that it takes a tap. */
     private var offered = false
 
+    /** Google's sign-in screen is about to open over the app: that visit doesn't count as leaving. */
+    private var visitingGoogle = false
+    fun leavingForGoogle() { visitingGoogle = true }
+
     fun onLeave(autoLock: AutoLock) {
+        if (visitingGoogle) { visitingGoogle = false; return }
         if (!prompting) offered = false
         if (_locked.value) return
         leftAt = SystemClock.elapsedRealtime()

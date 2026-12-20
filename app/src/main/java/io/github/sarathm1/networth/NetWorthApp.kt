@@ -2,6 +2,20 @@ package io.github.sarathm1.networth
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.provider.Settings
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
+import io.github.sarathm1.networth.sheet.Device
+import io.github.sarathm1.networth.sheet.GoogleAccess
+import io.github.sarathm1.networth.sheet.GoogleSheet
+import io.github.sarathm1.networth.sheet.MirrorStatus
+import io.github.sarathm1.networth.sheet.MirrorStore
+import io.github.sarathm1.networth.sheet.PushWorker
+import io.github.sarathm1.networth.sheet.SheetMirror
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import io.github.sarathm1.networth.ledger.HouseholdLedger
 import io.github.sarathm1.networth.security.AppLock
 import io.github.sarathm1.networth.security.SecuritySettings
@@ -13,7 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
-/** Holds what the whole app shares: one ledger, one lock, one set of security settings. */
+/** Holds what the whole app shares: one ledger, one lock, the security settings and the Sheet mirror. */
 class NetWorthApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val ledger: HouseholdLedger by lazy { HouseholdLedger.open(this) }
@@ -22,6 +36,28 @@ class NetWorthApp : Application() {
 
     /** Null until read from disk. */
     val security: StateFlow<SecuritySettings?> by lazy { securityStore.settings.stateIn(scope, SharingStarted.Eagerly, null) }
+
+    private val debug get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val google by lazy { GoogleAccess(this) }
+    private val mirrorStore by lazy { MirrorStore(PreferenceDataStoreFactory.create { preferencesDataStoreFile("mirror") }) }
+    val mirror by lazy {
+        SheetMirror(
+            ledger, GoogleSheet(google, tag = if (debug) "household-debug" else "household"), mirrorStore,
+            device = { Device(mirrorStore.deviceId(), deviceName()) }, title = if (debug) "NetWorth (debug)" else "NetWorth",
+        )
+    }
+    val mirrorState get() = mirrorStore.state
+
+    override fun onCreate() {
+        super.onCreate()
+        // Whenever the Sheet falls behind, queue a push; WorkManager waits for a network and retries.
+        mirror.status.onEach { if (it == MirrorStatus.Behind) PushWorker.schedule(this) }.launchIn(scope)
+    }
+
+    /** What the owner calls this phone: its own name if set, else maker and model. */
+    private fun deviceName(): String =
+        Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 }
 
 val Context.networthApp get() = applicationContext as NetWorthApp
