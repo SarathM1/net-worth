@@ -29,6 +29,8 @@ The Sheet is a full mirror that the app rewrites on every push, and it's the onl
 - **No formulas on people-facing tabs.** The app writes plain values, so the Sheet always matches the app.
 - **Full rewrite.** Every tab is rewritten on each push and has warning-only protection (ADR 0001). The chart survives because its range is fixed.
 - **Layout changes go through `schemaVersion`,** which tells a newer app how to migrate an older Sheet.
+- **Readable on a phone.** Each tab's header row is frozen, and on By Account so is the Account column. Overview's columns start with Month, Net worth and Change so they fit on a phone screen. (Added from [How do family members get view access to the Sheet?](https://github.com/SarathM1/net-worth/issues/11).)
+- **Sharing is done by hand in Drive, not by the app.** Viewers see every tab with Drive's defaults. The app's only link to sharing is an "Open Sheet in Drive" link in Settings.
 
 ## Consequences
 
