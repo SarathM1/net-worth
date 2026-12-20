@@ -1,5 +1,6 @@
 package io.github.sarathm1.networth.sheet
 
+import android.util.Log
 import io.github.sarathm1.networth.ledger.HouseholdExport
 import io.github.sarathm1.networth.ledger.HouseholdLedger
 import kotlinx.coroutines.flow.Flow
@@ -203,6 +204,7 @@ class SheetMirror(
         store.update { it.copy(signInNeeded = true) }
         PushResult.SignInNeeded
     } catch (e: IOException) {
+        if (e is GoogleRefused) Log.w("NetWorth", "Google refused the push", e)
         PushResult.TryAgain
     }
 }

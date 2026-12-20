@@ -42,6 +42,9 @@ internal fun sheetTabs(household: HouseholdExport, meta: List<Pair<String, Strin
     )
 }
 
+/** A hundred years of months: the chart's fixed range, which a full rewrite never moves. */
+internal const val OVERVIEW_ROWS = 1_200
+
 /** One row per recorded month, newest first; a change is measured across any empty months. */
 private fun overview(household: HouseholdExport, headline: String): Tab = with(household) {
     val months = snapshots.reversed()
@@ -52,7 +55,7 @@ private fun overview(household: HouseholdExport, headline: String): Tab = with(h
             Cell.Rupees(total(Side.Asset, s.values)), Cell.Rupees(total(Side.Liability, s.values)),
         ) + members.map { Cell.Rupees(s.memberNetWorth[it.id] ?: 0) }
     }
-    Tab("Overview", listOf(listOf(text(headline)), (listOf("Month", "Net worth", "Change", "Assets", "Liabilities") + members.map { it.name }).map(::text)) + rows, frozenRows = 2)
+    Tab("Overview", listOf(listOf(text(headline)), (listOf("Month", "Net worth", "Change", "Assets", "Liabilities") + members.map { it.name }).map(::text)) + rows, frozenRows = 2, minRows = OVERVIEW_ROWS, netWorthChart = true)
 }
 
 /** One row per Account (Assets, then Liabilities, each by type), one column per recorded month, newest on the left. */
