@@ -96,7 +96,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
             // Values from an archived Account's later months stay stored, so restoring it brings them back.
             val present = accounts.filter { it.isIn(row.month) }.map { it.id }.toSet()
             val values = valueRows.filter { it.accountId in present }.associate { it.accountId to it.rupees }
-            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values))
+            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values), memberNetWorth(accounts, values))
         }
     }
 

@@ -156,4 +156,17 @@ class SnapshotsTest {
         val refusal = runCatching { ledger.record(oct, emptyMap()) }.exceptionOrNull()
         assertEquals("Enter at least one value", (refusal as? RuleBroken)?.message)
     }
+
+    @Test fun `a Joint Account counts in full for the Household and by Ownership Share for each Member`() = runTest {
+        val arun = ledger.addMember("Arun").id
+        val meera = ledger.addMember("Meera").id
+        val flat = ledger.addAccount(AccountDraft("Flat", "property", mapOf(arun to 60, meera to 40)), sep)
+        val loan = ledger.addAccount(AccountDraft("Home loan", "home-loan", mapOf(arun to 50, meera to 50)), sep)
+        val gold = ledger.addAccount(AccountDraft("Gold", "gold", mapOf(meera to 100)), sep)
+        ledger.record(dec, mapOf(flat to 1_00_00_000, loan to 40_00_000, gold to 5_00_000))
+
+        val snapshot = ledger.snapshots.first().single()
+        assertEquals(65_00_000L, snapshot.netWorth)
+        assertEquals(mapOf(arun to 40_00_000L, meera to 25_00_000L), snapshot.memberNetWorth)
+    }
 }
