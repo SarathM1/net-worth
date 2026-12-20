@@ -1,0 +1,52 @@
+package io.github.sarathm1.networth.ledger
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+/** A person in the Household who can own Accounts. */
+data class Member(val id: String, val name: String)
+
+/** Which way to move a row in a reorderable list. */
+enum class Direction(internal val step: Int) { Up(-1), Down(1) }
+
+/**
+ * The Household's books: the one place that stores Members and what they own, and enforces the
+ * rules about them. Screens and the Sheet mirror use this, never the database.
+ */
+class HouseholdLedger private constructor(private val db: LedgerDatabase) {
+    private val dao = db.dao()
+
+    /** Members, in the owner's order. */
+    val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
+
+    suspend fun addMember(name: String): Member = db.withTransaction {
+        val row = MemberRow(newId(), name, dao.nextMemberPosition())
+        dao.insert(row)
+        Member(row.id, row.name)
+    }
+
+    suspend fun renameMember(id: String, name: String) = dao.renameMember(id, name)
+
+    /** Swaps a Member with their neighbour; does nothing at either end of the list. */
+    suspend fun moveMember(id: String, direction: Direction) = db.withTransaction {
+        val rows = dao.members().first()
+        val from = rows.indexOfFirst { it.id == id }
+        val neighbour = rows.getOrNull(from + direction.step) ?: return@withTransaction
+        dao.placeMember(id, neighbour.position)
+        dao.placeMember(neighbour.id, rows[from].position)
+    }
+
+    companion object {
+        fun inMemory(context: Context) =
+            HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build())
+    }
+}
+
+private val ID_ALPHABET = ('a'..'z') + ('0'..'9')
+
+/** Short random ID (ADR 0002): readable in the Sheet, and never reused for something else. */
+private fun newId(): String = String(CharArray(8) { ID_ALPHABET.random() })
