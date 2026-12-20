@@ -21,4 +21,10 @@ class OwnershipTest {
         }
         assertEquals(emptyList<Account>(), ledger.accounts.first())
     }
+
+    @Test fun `splitting equally always adds up to 100`() {
+        assertEquals(mapOf("a" to 100), splitEqually(listOf("a")))
+        assertEquals(mapOf("a" to 50, "b" to 50), splitEqually(listOf("a", "b")))
+        assertEquals(mapOf("a" to 34, "b" to 33, "c" to 33), splitEqually(listOf("a", "b", "c")))
+    }
 }
