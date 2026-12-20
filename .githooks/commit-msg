@@ -1,0 +1,14 @@
+#!/bin/sh
+# Traceability: every commit must name the GitHub issue it belongs to (code -> commit -> ticket).
+# Enable once per clone:  git config core.hooksPath .githooks
+msg_file="$1"
+first=$(head -n1 "$msg_file")
+case "$first" in
+  Merge*|Revert*|fixup!*|squash!*|amend!*) exit 0 ;;
+esac
+if grep -Eiq '^(Refs|Closes|Fixes|Part of):? +#[0-9]+' "$msg_file"; then
+  exit 0
+fi
+echo "commit-msg: add a ticket trailer, e.g. 'Refs #21' (or Closes/Fixes #21)." >&2
+echo "            Every commit must trace to a GitHub issue; file one first if needed." >&2
+exit 1

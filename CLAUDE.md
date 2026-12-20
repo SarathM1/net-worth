@@ -44,6 +44,13 @@ adb exec-out screencap -p > shot.png
 - Wireless: Developer options → Wireless debugging → Pair with code, then `adb pair <ip:port>` and `adb connect <ip:port>`.
 - OriginOS kills background work aggressively: test WorkManager/foreground services on the real phone, not only the emulator, and expect users to need to allow "background activity" for the app.
 
+## Traceability (code → commits → tickets)
+- Every change belongs to a GitHub issue. Build tickets are sub-issues of [Build spec: NetWorth v1](https://github.com/SarathM1/net-worth/issues/19); a bug fix gets its own issue first.
+- Branch per ticket: `ticket/<n>-<slug>`. PR body: `Closes #<n>`.
+- **Every commit message ends with a `Refs #<n>` trailer** (or `Closes`/`Fixes #<n>`). The `commit-msg` hook in `.githooks/` rejects commits without one; enable it once per clone with `git config core.hooksPath .githooks`.
+- To find a ticket's commits run `git log --grep '#<n>'`. To trace a line back, follow `git blame` → commit → ticket.
+- Build test-first (`/tdd`) at the seams agreed in the build spec.
+
 ## Agent skills
 
 ### Issue tracker
