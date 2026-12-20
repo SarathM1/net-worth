@@ -27,6 +27,7 @@ import io.github.sarathm1.networth.ui.components.PinnedAction
 import io.github.sarathm1.networth.ui.components.SectionHeading
 import io.github.sarathm1.networth.ui.household.HouseholdScreen
 import io.github.sarathm1.networth.ui.theme.LedgerTheme
+import io.github.sarathm1.networth.ui.update.UpdateScreen
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
 
@@ -54,10 +55,7 @@ fun AppShell() {
                 Placeholder("Household net worth", "The front page arrives with “Dashboard front page”.", Modifier.weight(1f))
                 PinnedAction("Update this month →") { open(Destination.Update) }
             }
-            Destination.Update -> {
-                LedgerTopBar("Update", back)
-                Placeholder("Monthly update", "Arrives with “Record a monthly Snapshot”.")
-            }
+            Destination.Update -> UpdateScreen(onExit = back)
             Destination.Household -> HouseholdScreen(onExit = back)
             Destination.Settings -> {
                 LedgerTopBar("Settings", back)

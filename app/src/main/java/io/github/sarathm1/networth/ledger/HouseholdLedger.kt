@@ -46,6 +46,9 @@ class RuleBroken(message: String) : IllegalStateException(message)
 class HouseholdLedger private constructor(private val db: LedgerDatabase, private val today: () -> LocalDate) {
     private val dao = db.dao()
 
+    /** The calendar month today falls in: the latest one that can be recorded. */
+    val thisMonth: YearMonth get() = YearMonth.from(today())
+
     /** Members, in the owner's order. */
     val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
 
@@ -116,7 +119,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     }
 
     /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
-    suspend fun addAccount(draft: AccountDraft, from: YearMonth = YearMonth.from(today())): String = db.withTransaction {
+    suspend fun addAccount(draft: AccountDraft, from: YearMonth = thisMonth): String = db.withTransaction {
         val id = newId()
         dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition(), from))
         dao.insertOwners(draft.ownersOf(id))
