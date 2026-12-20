@@ -1,12 +1,19 @@
 package io.github.sarathm1.networth.ledger
 
 import java.time.YearMonth
+import kotlin.math.abs
 
 /** Net worth in one month; null if the month is empty. */
 data class MonthNetWorth(val month: YearMonth, val netWorth: Long?)
 
 data class MemberTotal(val member: Member, val netWorth: Long)
 data class TypeTotal(val type: AccountType, val total: Long)
+
+/**
+ * An Account whose value changed since the previous recorded month. [effect] is what that did to net worth, so a
+ * Liability going down is positive. On a Member's page it's their [percent] of the Account's [fullEffect].
+ */
+data class Move(val account: Account, val effect: Long, val fullEffect: Long, val percent: Int)
 
 /** The figures of the latest recorded month, for the whole Household or one Member. */
 data class Dashboard(
@@ -26,13 +33,17 @@ data class Dashboard(
     val assets: List<TypeTotal>,
     /** Largest first, as positive amounts. */
     val liabilities: List<TypeTotal>,
+    /** Biggest first. Includes Accounts that started or were archived since the previous recorded month. */
+    val moved: List<Move>,
+    /** How many of this month's Accounts kept their value. */
+    val unchanged: Int,
 ) {
     /** The last 12 recorded months, with any empty months between them. */
     val recent: List<MonthNetWorth> = history.filter { it.netWorth != null }.takeLast(12).first().let { first -> history.dropWhile { it !== first } }
 }
 
 /** What one page of the dashboard counts: whole Accounts for the Household, or one Member's share of each. */
-private class Scope(private val memberId: String?) {
+private class Scope(val memberId: String?) {
     fun covers(account: Account) = memberId == null || memberId in account.shares
     fun valueOf(account: Account, snapshot: Snapshot): Long {
         val value = snapshot.values[account.id] ?: 0
@@ -50,16 +61,24 @@ internal fun dashboard(memberId: String?, members: List<Member>, allAccounts: Li
         .filter { it.total != 0L }.sortedByDescending { it.total }
     val assets = byType(Side.Asset)
     val liabilities = byType(Side.Liability)
+    val before = snapshots.dropLast(1).lastOrNull()
+    val household = Scope(memberId = null)
+    val moved = if (before == null) emptyList() else accounts.map { account ->
+        fun effect(scope: Scope) = account.signed(scope.valueOf(account, latest) - scope.valueOf(account, before))
+        Move(account, effect(scope), effect(household), account.shares[memberId] ?: 100)
+    }.filter { it.effect != 0L }.sortedByDescending { abs(it.effect) }
     return Dashboard(
         month = latest.month,
         netWorth = scope.netWorth(latest),
         owned = assets.sumOf { it.total },
         owed = liabilities.sumOf { it.total },
-        previous = snapshots.dropLast(1).lastOrNull()?.let { MonthNetWorth(it.month, scope.netWorth(it)) },
+        previous = before?.let { MonthNetWorth(it.month, scope.netWorth(it)) },
         history = generateSequence(snapshots.first().month) { it.plusMonths(1) }.takeWhile { it <= latest.month }
             .map { month -> MonthNetWorth(month, snapshots.firstOrNull { it.month == month }?.let(scope::netWorth)) }.toList(),
         byMember = if (memberId != null) emptyList() else members.mapNotNull { member -> latest.memberNetWorth[member.id]?.let { MemberTotal(member, it) } },
         assets = assets,
         liabilities = liabilities,
+        moved = moved,
+        unchanged = accounts.count { account -> account.id in latest.values && moved.none { it.account.id == account.id } },
     )
 }

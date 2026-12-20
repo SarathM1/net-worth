@@ -109,4 +109,27 @@ class DashboardTest {
         assertEquals(emptyList<TypeTotal>(), hers.liabilities)
         assertEquals("only on the Household's page", emptyList<MemberTotal>(), hers.byMember)
     }
+
+    @Test fun `what moved is ordered by size and signed by its effect on net worth`() = runTest {
+        val gold = account("Gold", "gold")
+        val loan = account("Home loan", "home-loan", mapOf(arun to 50, meera to 50))
+        val rd = account("Old RD", "rd")
+        val ppf = account("PPF", "ppf")
+        ledger.record(oct, mapOf(gold to 6_00_000, loan to 42_50_000, rd to 1_00_000, ppf to 5_00_000))
+        ledger.archiveAccount(rd, from = dec)
+        val deposit = account("New FD", "fd", from = dec)
+        ledger.record(dec, mapOf(gold to 5_95_000, loan to 42_10_000, ppf to 5_00_000, deposit to 90_000))
+
+        val page = dashboard()!!
+        assertEquals(
+            listOf("Old RD" to -1_00_000L, "New FD" to 90_000L, "Home loan" to 40_000L, "Gold" to -5_000L),
+            page.moved.map { it.account.name to it.effect },
+        )
+        assertEquals(1, page.unchanged)
+
+        val hers = dashboard(meera)!!.moved.single()
+        assertEquals(20_000L, hers.effect)
+        assertEquals(40_000L, hers.fullEffect)
+        assertEquals(50, hers.percent)
+    }
 }
