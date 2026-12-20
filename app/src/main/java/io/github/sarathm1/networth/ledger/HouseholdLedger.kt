@@ -158,10 +158,10 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Makes an archived Account active again, in every month since it was archived. */
     suspend fun restoreAccount(id: String) = dao.archiveAccount(id, from = null)
 
-    /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
+    /** Swaps an Account with its neighbour in the same list: Assets, Liabilities and archived Accounts are separate. */
     suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
-        val sideOf = accounts.first().associate { it.id to it.type.side }
-        val rows = dao.accounts().first().map { it.account }.filter { sideOf[it.id] == sideOf[id] }
+        val listOf = accounts.first().associate { it.id to (it.type.side to (it.archivedFrom != null)) }
+        val rows = dao.accounts().first().map { it.account }.filter { listOf[it.id] == listOf[id] }
         val from = rows.indexOfFirst { it.id == id }
         val neighbour = rows.getOrNull(from + direction.step) ?: return@withTransaction
         dao.placeAccount(id, neighbour.position)
