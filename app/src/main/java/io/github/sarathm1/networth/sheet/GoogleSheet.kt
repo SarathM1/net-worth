@@ -55,28 +55,32 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
     }
 
     override suspend fun write(sheetId: String, tabs: List<Tab>) {
-        val existing = JSONObject(google.call("GET", "$SHEETS/$sheetId?fields=sheets(properties(sheetId,title),protectedRanges(protectedRangeId))"))
+        val existing = JSONObject(google.call("GET", "$SHEETS/$sheetId?fields=sheets(properties(sheetId,title),protectedRanges(protectedRangeId),charts(chartId))"))
             .optJSONArray("sheets").objects()
         val ids = existing.associate { it.getJSONObject("properties").let { p -> p.getString("title") to p.getInt("sheetId") } }.toMutableMap()
+        val charted = existing.filter { it.optJSONArray("charts")?.length() ?: 0 > 0 }.map { it.getJSONObject("properties").getInt("sheetId") }.toSet()
         val protected = existing.filter { it.optJSONArray("protectedRanges")?.length() ?: 0 > 0 }.map { it.getJSONObject("properties").getInt("sheetId") }.toSet()
         val requests = JSONArray()
         var next = (ids.values.maxOrNull() ?: 0) + 1
         tabs.forEachIndexed { index, tab ->
             val width = tab.rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
-            val grid = JSONObject().put("rowCount", tab.rows.size + 1).put("columnCount", width)
+            val height = maxOf(tab.rows.size + 1, tab.minRows)
+            // A chart sits in spare columns beside the table, which nothing is ever written to.
+            val grid = JSONObject().put("rowCount", height).put("columnCount", if (tab.netWorthChart) width + CHART_COLUMNS else width)
                 .put("frozenRowCount", tab.frozenRows).put("frozenColumnCount", tab.frozenColumns)
             val sheet = ids[tab.name] ?: next++.also { ids[tab.name] = it; requests.put(JSONObject().put("addSheet", JSONObject().put("properties", JSONObject().put("sheetId", it).put("title", tab.name)))) }
             requests.put(JSONObject().put("updateSheetProperties", JSONObject()
                 .put("properties", JSONObject().put("sheetId", sheet).put("index", index).put("hidden", tab.hidden).put("gridProperties", grid))
                 .put("fields", "index,hidden,gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount)")))
-            // Every cell is written, blanks included, plus one empty row, so nothing from an earlier push survives.
+            // Every cell of the grid is written, blanks included, so nothing from an earlier push survives.
             val rows = JSONArray()
-            (tab.rows + listOf(emptyList())).forEachIndexed { r, row ->
+            (tab.rows + List(height - tab.rows.size) { emptyList() }).forEachIndexed { r, row ->
                 val header = r == tab.frozenRows - 1
                 rows.put(JSONObject().put("values", JSONArray((0 until width).map { c -> cell(row.getOrNull(c) ?: Cell.Empty, header) })))
             }
             requests.put(JSONObject().put("updateCells", JSONObject().put("rows", rows).put("fields", "userEnteredValue,userEnteredFormat")
                 .put("start", JSONObject().put("sheetId", sheet).put("rowIndex", 0).put("columnIndex", 0))))
+            if (tab.netWorthChart && sheet !in charted) requests.put(netWorthChart(sheet, header = tab.frozenRows - 1, rows = height, beside = width))
             if (sheet !in protected) requests.put(JSONObject().put("addProtectedRange", JSONObject().put("protectedRange", JSONObject()
                 .put("range", JSONObject().put("sheetId", sheet)).put("warningOnly", true).put("description", "Written by the NetWorth app: edits are overwritten"))))
         }
@@ -103,6 +107,25 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
     }
 }
 
+private const val CHART_COLUMNS = 10
+
+/**
+ * One line chart of Month against Net worth over a fixed range, oldest on the left although rows are newest
+ * first. Blank rows past the data aren't plotted. Placed beside the table so it covers no values.
+ */
+private fun netWorthChart(sheet: Int, header: Int, rows: Int, beside: Int): JSONObject {
+    fun column(c: Int) = JSONObject().put("sourceRange", JSONObject().put("sources", JSONArray().put(JSONObject()
+        .put("sheetId", sheet).put("startRowIndex", header).put("endRowIndex", rows).put("startColumnIndex", c).put("endColumnIndex", c + 1))))
+    val spec = JSONObject().put("title", "Household net worth").put("hiddenDimensionStrategy", "SKIP_HIDDEN_ROWS_AND_COLUMNS")
+        .put("basicChart", JSONObject().put("chartType", "LINE").put("legendPosition", "NO_LEGEND").put("headerCount", 1)
+            .put("axis", JSONArray().put(JSONObject().put("position", "BOTTOM_AXIS")).put(JSONObject().put("position", "LEFT_AXIS")))
+            .put("domains", JSONArray().put(JSONObject().put("domain", column(0)).put("reversed", true)))
+            .put("series", JSONArray().put(JSONObject().put("series", column(1)).put("targetAxis", "LEFT_AXIS"))))
+    val position = JSONObject().put("overlayPosition", JSONObject()
+        .put("anchorCell", JSONObject().put("sheetId", sheet).put("rowIndex", header).put("columnIndex", beside + 1))
+        .put("widthPixels", 600).put("heightPixels", 320))
+    return JSONObject().put("addChart", JSONObject().put("chart", JSONObject().put("spec", spec).put("position", position)))
+}
 
 private fun cell(cell: Cell, header: Boolean): JSONObject {
     val format = JSONObject()

@@ -25,7 +25,17 @@ internal fun serial(date: LocalDate): Long = ChronoUnit.DAYS.between(EPOCH, date
 internal fun fromSerial(days: Double): LocalDate = EPOCH.plusDays(days.toLong())
 
 /** One tab, rewritten in full on every push. */
-data class Tab(val name: String, val rows: List<List<Cell>>, val frozenRows: Int = 1, val frozenColumns: Int = 0, val hidden: Boolean = false)
+data class Tab(
+    val name: String,
+    val rows: List<List<Cell>>,
+    val frozenRows: Int = 1,
+    val frozenColumns: Int = 0,
+    val hidden: Boolean = false,
+    /** The grid never shrinks below this, so a chart's fixed range keeps its size. */
+    val minRows: Int = 0,
+    /** Columns A (Month) and B (Net worth) below the header get one line chart, added once. */
+    val netWorthChart: Boolean = false,
+)
 
 /** What Drive says about the Household's Sheet before a push. */
 sealed interface SheetCheck {
