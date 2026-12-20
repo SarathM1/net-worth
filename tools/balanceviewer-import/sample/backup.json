@@ -1,0 +1,172 @@
+{
+ "accounts": [
+  {
+   "id": "uuid-Broker account",
+   "name": "Broker account",
+   "currency": "INR",
+   "assetType": 0,
+   "isNotSupportedAsset": false,
+   "order": 1,
+   "balance": 140000,
+   "amounts": [
+    {
+     "id": "Broker account-0",
+     "date": "1683085200",
+     "balance": 120000,
+     "accountBalance": 120000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 0
+    },
+    {
+     "id": "Broker account-1",
+     "date": "1685284200",
+     "balance": 125500,
+     "accountBalance": 125500,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 1
+    },
+    {
+     "id": "Broker account-2",
+     "date": "1689303600",
+     "balance": 131250,
+     "accountBalance": 131250,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 2
+    },
+    {
+     "id": "Broker account-3",
+     "date": "1693664100",
+     "balance": 128900,
+     "accountBalance": 128900,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 3
+    },
+    {
+     "id": "Broker account-4",
+     "date": "1698636600",
+     "balance": 140000,
+     "accountBalance": 140000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 4
+    }
+   ]
+  },
+  {
+   "id": "uuid-Asha PPF",
+   "name": "Asha PPF",
+   "currency": "INR",
+   "assetType": 0,
+   "isNotSupportedAsset": false,
+   "order": 2,
+   "balance": 362000,
+   "amounts": [
+    {
+     "id": "Asha PPF-0",
+     "date": "1683693000",
+     "balance": 350000,
+     "accountBalance": 350000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 0
+    },
+    {
+     "id": "Asha PPF-1",
+     "date": "1693888200",
+     "balance": 362000,
+     "accountBalance": 362000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 1
+    }
+   ]
+  },
+  {
+   "id": "uuid-Old FD",
+   "name": "Old FD",
+   "currency": "INR",
+   "assetType": 0,
+   "isNotSupportedAsset": false,
+   "order": 3,
+   "balance": 0,
+   "amounts": [
+    {
+     "id": "Old FD-0",
+     "date": "1684128600",
+     "balance": 200000,
+     "accountBalance": 200000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 0
+    },
+    {
+     "id": "Old FD-1",
+     "date": "1695187800",
+     "balance": 0,
+     "accountBalance": 0,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 1
+    }
+   ]
+  },
+  {
+   "id": "uuid-Silver bar",
+   "name": "Silver bar",
+   "currency": "INR",
+   "assetType": 0,
+   "isNotSupportedAsset": false,
+   "order": 4,
+   "balance": 45000,
+   "amounts": [
+    {
+     "id": "Silver bar-0",
+     "date": "1688214600",
+     "balance": 45000,
+     "accountBalance": 45000,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 0
+    }
+   ]
+  },
+  {
+   "id": "uuid-Crypto wallet",
+   "name": "Crypto wallet",
+   "currency": "INR",
+   "assetType": 1,
+   "isNotSupportedAsset": false,
+   "order": 5,
+   "balance": 0.5,
+   "amounts": [
+    {
+     "id": "Crypto wallet-0",
+     "date": "1688301000",
+     "balance": 0.5,
+     "accountBalance": 0.5,
+     "result": "",
+     "curency": "INR",
+     "note": "",
+     "order": 0
+    }
+   ]
+  }
+ ],
+ "categories": [],
+ "lists": [],
+ "incomes": []
+}
