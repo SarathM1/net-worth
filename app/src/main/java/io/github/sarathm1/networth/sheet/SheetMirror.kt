@@ -41,6 +41,12 @@ enum class PushResult { Done, TryAgain, SignInNeeded, Stopped }
  */
 private fun takenOver(meta: Map<String, String>, me: Device): Boolean = meta["editorDevice"].let { it != null && it != me.id }
 
+/**
+ * Identifies the Household as pushed, the same from one run of the app to the next. hashCode()
+ * won't do: an enum's hash (such as an Account Type's side) is different in every process.
+ */
+private fun HouseholdExport.fingerprint(): Int = toString().hashCode()
+
 private val SheetCheck.Found.revision get() = meta["revision"]?.toLongOrNull() ?: 0
 
 /** This install's identity in the Sheet's Meta tab. */
@@ -111,7 +117,7 @@ class SheetMirror(
             state.takenOverBy != null -> MirrorStatus.TakenOver(state.takenOverBy, state.takenOverAt)
             state.trashed -> MirrorStatus.Trashed
             state.signInNeeded -> MirrorStatus.SignInNeeded
-            state.pushedHash == household.hashCode() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt, state.newSheet)
+            state.pushedHash == household.fingerprint() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt, state.newSheet)
             else -> MirrorStatus.Behind
         }
     }
@@ -143,7 +149,7 @@ class SheetMirror(
                         store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
                         PushResult.Stopped
                     }
-                    state.pushedHash == household.hashCode() && !state.signInNeeded && !state.trashed -> PushResult.Done
+                    state.pushedHash == household.fingerprint() && !state.signInNeeded && !state.trashed -> PushResult.Done
                     else -> write(id, household, maxOf(check.revision, state.revision) + 1, me)
                 }
             }
@@ -154,7 +160,7 @@ class SheetMirror(
         val at = clock()
         val meta = listOf("schemaVersion" to "1", "editorDevice" to me.id, "editorName" to me.name, "revision" to "$revision", "pushedAt" to at.toString())
         sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${me.name} · written by the app, edits are overwritten"))
-        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
+        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.fingerprint(), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
         return PushResult.Done
     }
 
