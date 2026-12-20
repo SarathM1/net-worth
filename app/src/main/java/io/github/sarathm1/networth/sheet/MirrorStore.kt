@@ -38,6 +38,13 @@ class MirrorStore(private val store: DataStore<Preferences>) {
 
     suspend fun current() = state.first()
 
+    /** This install's random ID, made on first use. */
+    suspend fun deviceId(): String {
+        var id: String? = null
+        store.edit { prefs -> id = prefs[DEVICE] ?: java.util.UUID.randomUUID().toString().take(8).also { prefs[DEVICE] = it } }
+        return id!!
+    }
+
     suspend fun update(change: (MirrorState) -> MirrorState) {
         store.edit { prefs ->
             val old = MirrorState(prefs[SHEET], prefs[EMAIL], prefs[REVISION] ?: 0, prefs[PUSHED_AT]?.let(Instant::ofEpochMilli), prefs[HASH], prefs[SIGN_IN] == 1)
@@ -58,5 +65,6 @@ class MirrorStore(private val store: DataStore<Preferences>) {
         val PUSHED_AT = longPreferencesKey("pushed_at")
         val HASH = intPreferencesKey("pushed_hash")
         val SIGN_IN = intPreferencesKey("sign_in_needed")
+        val DEVICE = stringPreferencesKey("device_id")
     }
 }

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Google sign-in and the Sheet; nothing else goes online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- The app lock's system prompt. Granted at install, gives no access to biometric data. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
@@ -24,6 +27,10 @@
         <!-- Exported by a library for benchmarking tools; the launcher is the only way in here. -->
         <receiver
             android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
+        <!-- WorkManager's diagnostics hook is exported for adb; nothing here needs it. -->
+        <receiver
+            android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver"
             tools:node="remove" />
     </application>
 </manifest>

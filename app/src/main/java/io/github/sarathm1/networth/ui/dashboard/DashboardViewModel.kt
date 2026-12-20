@@ -16,21 +16,22 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import io.github.sarathm1.networth.sheet.MirrorStatus
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 
 /** One tab of the front page. [page] is null until the first month is recorded. */
-data class DashboardState(val members: List<Member>, val member: Member?, val page: Dashboard?, val thisMonth: YearMonth)
+data class DashboardState(val members: List<Member>, val member: Member?, val page: Dashboard?, val thisMonth: YearMonth, val sheet: MirrorStatus)
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class DashboardViewModel(private val ledger: HouseholdLedger, private val saved: SavedStateHandle) : ViewModel() {
+class DashboardViewModel(private val ledger: HouseholdLedger, sheet: Flow<MirrorStatus>, private val saved: SavedStateHandle) : ViewModel() {
     private val tab = saved.getStateFlow<String?>(TAB, null)
 
     /** Null until the first read finishes. */
     val state: StateFlow<DashboardState?> = combine(ledger.members, tab) { members, id -> members to members.firstOrNull { it.id == id } }
         .flatMapLatest { (members, member) ->
-            ledger.dashboard(member?.id).map { DashboardState(members, member, it, ledger.thisMonth) }
+            combine(ledger.dashboard(member?.id), sheet) { page, status -> DashboardState(members, member, page, ledger.thisMonth, status) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Null is the Household. */
@@ -39,7 +40,7 @@ class DashboardViewModel(private val ledger: HouseholdLedger, private val saved:
     companion object {
         private const val TAB = "tab"
         val Factory = viewModelFactory {
-            initializer { DashboardViewModel(this[APPLICATION_KEY]!!.networthApp.ledger, createSavedStateHandle()) }
+            initializer { this[APPLICATION_KEY]!!.networthApp.let { DashboardViewModel(it.ledger, it.mirror.status, createSavedStateHandle()) } }
         }
     }
 }

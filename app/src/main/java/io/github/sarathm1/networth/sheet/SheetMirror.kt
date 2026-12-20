@@ -35,14 +35,14 @@ class SheetMirror(
     private val ledger: HouseholdLedger,
     private val sheet: SheetGateway,
     private val store: MirrorStore,
-    private val device: Device,
+    private val device: suspend () -> Device,
     private val title: String,
     private val clock: () -> Instant = Instant::now,
 ) {
-    /** Creates the Household's Sheet and fills it. */
-    suspend fun connect() {
+    /** Creates the Household's Sheet in [email]'s Drive and fills it. */
+    suspend fun connect(email: String? = null) {
         val id = sheet.create(title)
-        store.update { it.copy(sheetId = id, revision = 0, pushedAt = null, pushedHash = null) }
+        store.update { it.copy(sheetId = id, email = email, revision = 0, pushedAt = null, pushedHash = null) }
         push()
     }
 
@@ -62,10 +62,11 @@ class SheetMirror(
         val household = ledger.export.first()
         if (state.pushedHash == household.hashCode() && !state.signInNeeded) return PushResult.Done
         val revision = state.revision + 1
+        val me = device()
         val at = clock()
-        val meta = listOf("schemaVersion" to "1", "editorDevice" to device.id, "editorName" to device.name, "revision" to "$revision", "pushedAt" to at.toString())
+        val meta = listOf("schemaVersion" to "1", "editorDevice" to me.id, "editorName" to me.name, "revision" to "$revision", "pushedAt" to at.toString())
         try {
-            sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${device.name} · written by the app, edits are overwritten"))
+            sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${me.name} · written by the app, edits are overwritten"))
         } catch (e: SignInNeeded) {
             store.update { it.copy(signInNeeded = true) }
             return PushResult.SignInNeeded

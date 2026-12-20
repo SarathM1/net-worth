@@ -52,6 +52,12 @@ import io.github.sarathm1.networth.ui.components.monthName
 import io.github.sarathm1.networth.ui.household.countOf
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
+import io.github.sarathm1.networth.sheet.MirrorStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 /** The front page: the latest recorded month for the Household, or for one Member. */
@@ -128,6 +134,7 @@ private fun Headline(state: DashboardState, page: Dashboard, months: List<MonthN
     if (months.size > 2 && start.month != page.previous?.month) {
         ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(months.size - 1, "month")}")
     }
+    Note(statusLine(state.sheet), Modifier.padding(top = 8.dp))
     state.member?.let { Note("Own Accounts in full, Joint Accounts at ${it.name}’s share.", Modifier.padding(top = 8.dp)) }
 }
 
@@ -180,6 +187,22 @@ private fun Moved(state: DashboardState, page: Dashboard, since: String) {
         Rule()
     }
     if (page.unchanged > 0) Note("${countOf(page.unchanged, "Account")} unchanged", Modifier.padding(vertical = 14.dp))
+}
+
+/** The Sheet's state, in one line under net worth. */
+fun statusLine(status: MirrorStatus): String = when (status) {
+    MirrorStatus.NotConnected -> "Only on this phone · connect Google in Settings"
+    is MirrorStatus.Saved -> "Saved to Sheet · ${savedWhen(status.at)}"
+    MirrorStatus.Behind -> "Not in Sheet yet · will retry when online"
+    MirrorStatus.SignInNeeded -> "Not in Sheet · sign in to Google again in Settings"
+}
+
+private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+private fun savedWhen(at: Instant): String {
+    val local = at.atZone(ZoneId.systemDefault())
+    return (if (local.toLocalDate() == LocalDate.now()) TIME else DAY).format(local).replace("AM", "am").replace("PM", "pm")
 }
 
 private fun signed(rupees: Long) = (if (rupees > 0) "+" else "") + formatRupees(rupees)

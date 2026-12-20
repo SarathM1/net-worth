@@ -28,7 +28,7 @@ class SheetMirrorTest {
     private var now = Instant.parse("2026-12-20T08:00:00Z") // 1:30 pm in India
     private val mirror by lazy {
         val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "mirror.preferences_pb") })
-        SheetMirror(ledger, sheet, store, Device("dev-1", "Pixel 9"), title = "NetWorth", clock = { now })
+        SheetMirror(ledger, sheet, store, { Device("dev-1", "Pixel 9") }, title = "NetWorth", clock = { now })
     }
     private val oct = YearMonth.of(2026, 10)
     private val dec = YearMonth.of(2026, 12)
