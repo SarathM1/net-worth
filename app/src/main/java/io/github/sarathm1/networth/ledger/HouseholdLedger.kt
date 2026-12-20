@@ -100,6 +100,11 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         }
     }
 
+    /** Everything the Household holds, for the Sheet mirror. */
+    val export: Flow<HouseholdExport> = combine(members, accountTypes, accounts, snapshots, dao.snapshots()) { members, types, accounts, snapshots, stored ->
+        HouseholdExport(members, types, accounts, snapshots, stored.map { (row, values) -> StoredMonth(row.month, row.recordedOn, values.associate { it.accountId to it.rupees }) })
+    }
+
     /** The front page for the Household, or for one Member by their Ownership Shares. Null until a month is recorded. */
     fun dashboard(memberId: String? = null): Flow<Dashboard?> =
         combine(members, accounts, snapshots) { members, accounts, snapshots -> dashboard(memberId, members, accounts, snapshots) }

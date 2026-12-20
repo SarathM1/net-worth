@@ -1,0 +1,93 @@
+package io.github.sarathm1.networth.sheet
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
+import io.github.sarathm1.networth.ledger.AccountDraft
+import io.github.sarathm1.networth.ledger.HouseholdLedger
+import io.github.sarathm1.networth.ledger.Side
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+
+@RunWith(RobolectricTestRunner::class)
+class SheetMirrorTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val ledger = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2026, 12, 20) }
+    private val sheet = FakeSheet()
+    private var now = Instant.parse("2026-12-20T08:00:00Z") // 1:30 pm in India
+    private val mirror by lazy {
+        val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "mirror.preferences_pb") })
+        SheetMirror(ledger, sheet, store, Device("dev-1", "Pixel 9"), title = "NetWorth", clock = { now })
+    }
+    private val oct = YearMonth.of(2026, 10)
+    private val dec = YearMonth.of(2026, 12)
+
+    private fun household() = runBlocking {
+        val arun = ledger.addMember("Arun").id
+        val meera = ledger.addMember("Meera").id
+        val flat = ledger.addAccount(AccountDraft("Flat", "property", mapOf(arun to 50, meera to 50)), oct)
+        val loan = ledger.addAccount(AccountDraft("Home loan", "home-loan", mapOf(arun to 100)), oct)
+        val gold = ledger.addAccount(AccountDraft("Gold", "gold", mapOf(meera to 100), note = "22 carat"), oct)
+        ledger.record(oct, mapOf(flat to 80_00_000, loan to 40_00_000, gold to 5_00_000))
+        ledger.record(dec, mapOf(flat to 82_00_000, loan to 39_00_000, gold to 5_10_000))
+        Ids(arun, meera, flat, loan, gold)
+    }
+
+    private data class Ids(val arun: String, val meera: String, val flat: String, val loan: String, val gold: String)
+
+    private fun tab(name: String) = sheet.tabs(sheet.only).getValue(name)
+
+    @Test fun `connecting creates the Sheet and mirrors the Household into data tabs keyed by ID`() = runTest {
+        val ids = household()
+        mirror.connect()
+
+        assertEquals("NetWorth", sheet.title(sheet.only))
+        assertEquals(listOf("Overview", "By Account", "Members", "Account Types", "Accounts", "Ownership", "Snapshots", "Meta"), sheet.tabs(sheet.only).keys.toList())
+        assertEquals(
+            listOf(
+                listOf(Cell.Text("ID"), Cell.Text("Name"), Cell.Text("Order")),
+                listOf(Cell.Text(ids.arun), Cell.Text("Arun"), Cell.Number(1)),
+                listOf(Cell.Text(ids.meera), Cell.Text("Meera"), Cell.Number(2)),
+            ),
+            tab("Members").rows,
+        )
+        assertEquals(
+            listOf(Cell.Text(ids.gold), Cell.Text("Gold"), Cell.Text("gold"), Cell.Text("Gold"), Cell.Month(oct), Cell.Empty, Cell.Number(3), Cell.Text("22 carat")),
+            tab("Accounts").rows[3],
+        )
+        assertEquals(listOf(Cell.Text("home-loan"), Cell.Text("Home Loan"), Cell.Text("Liability"), Cell.Text("Y"), Cell.Number(11)), tab("Account Types").rows[11])
+        assertEquals(
+            listOf(
+                listOf(Cell.Text(ids.flat), Cell.Text("Flat"), Cell.Text(ids.arun), Cell.Text("Arun"), Cell.Percent(50)),
+                listOf(Cell.Text(ids.flat), Cell.Text("Flat"), Cell.Text(ids.meera), Cell.Text("Meera"), Cell.Percent(50)),
+            ),
+            tab("Ownership").rows.drop(1).take(2),
+        )
+        val snapshots = tab("Snapshots").rows
+        assertEquals(listOf(Cell.Text("Month"), Cell.Text("Account ID"), Cell.Text("Account"), Cell.Text("Value"), Cell.Text("Recorded on")), snapshots.first())
+        assertEquals(listOf(Cell.Month(oct), Cell.Text(ids.flat), Cell.Text("Flat"), Cell.Rupees(80_00_000), Cell.Date(LocalDate.of(2026, 12, 20))), snapshots[1])
+        assertEquals(7, snapshots.size)
+    }
+}
+
+/** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
+class FakeSheet : SheetGateway {
+    private val files = linkedMapOf<String, Pair<String, Map<String, Tab>>>()
+    val only get() = files.keys.single()
+    fun title(id: String) = files.getValue(id).first
+    fun tabs(id: String) = files.getValue(id).second
+
+    override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap() }
+    override suspend fun write(sheetId: String, tabs: List<Tab>) { files[sheetId] = title(sheetId) to tabs.associateBy { it.name } }
+}
