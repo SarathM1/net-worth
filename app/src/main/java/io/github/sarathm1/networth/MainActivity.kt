@@ -196,7 +196,12 @@ private fun Spike() {
                 }) { Text("Forget id") }
                 OutlinedButton(onClick = {
                     run("Revoke access") {
-                        val acct = state.account ?: error("authorize first")
+                        // drive.file alone returns no account; Drive about.user gives the email.
+                        val acct = state.account ?: run {
+                            val r = http("GET", "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", token())
+                            val email = Regex("\"emailAddress\":\\s*\"([^\"]+)\"").find(r.body)?.groupValues?.get(1) ?: error("about ${r.code}")
+                            Account(email, "com.google")
+                        }
                         client.revokeAccess(RevokeAccessRequest.builder().setAccount(acct).setScopes(listOf(Scope(DRIVE_FILE))).build()).await()
                         state.token = null; say("revoked for ${acct.name}")
                     }
