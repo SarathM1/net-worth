@@ -1,5 +1,6 @@
 package io.github.sarathm1.networth.sheet
 
+import io.github.sarathm1.networth.ledger.HouseholdExport
 import io.github.sarathm1.networth.ledger.HouseholdLedger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -19,7 +20,8 @@ internal fun indianTime(at: Instant): String = PUSHED.format(at.atZone(INDIA)).r
 /** What the dashboard's status line says about the Sheet. */
 sealed interface MirrorStatus {
     data object NotConnected : MirrorStatus
-    data class Saved(val at: Instant) : MirrorStatus
+    /** [newSheet]: the old Sheet was deleted and this is a new one, which needs sharing again. */
+    data class Saved(val at: Instant, val newSheet: Boolean = false) : MirrorStatus
     /** Changes are waiting to be pushed; the push retries by itself. */
     data object Behind : MirrorStatus
     data object SignInNeeded : MirrorStatus
@@ -73,13 +75,11 @@ class SheetMirror(
     /** Takes the Sheet out of Drive's trash and catches it up. */
     suspend fun restoreFromTrash(): PushResult {
         val id = store.current().sheetId ?: return PushResult.Done
-        try {
+        return reaching {
             sheet.untrash(id)
-        } catch (e: IOException) {
-            return PushResult.TryAgain
+            store.update { it.copy(trashed = false) }
+            push()
         }
-        store.update { it.copy(trashed = false) }
-        return push()
     }
 
     /**
@@ -98,13 +98,16 @@ class SheetMirror(
     /** Writes this phone's Household over whatever another phone saved; Sheets' version history keeps the old copy. */
     suspend fun overwrite(): PushResult = push(takeOver = true)
 
+    /** The owner has seen that the Sheet was made again. */
+    suspend fun noticeSeen() = store.update { it.copy(newSheet = false) }
+
     val status: Flow<MirrorStatus> = combine(store.state, ledger.export) { state, household ->
         when {
             state.sheetId == null -> MirrorStatus.NotConnected
             state.takenOverBy != null -> MirrorStatus.TakenOver(state.takenOverBy, state.takenOverAt)
             state.trashed -> MirrorStatus.Trashed
             state.signInNeeded -> MirrorStatus.SignInNeeded
-            state.pushedHash == household.hashCode() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt)
+            state.pushedHash == household.hashCode() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt, state.newSheet)
             else -> MirrorStatus.Behind
         }
     }
@@ -118,40 +121,46 @@ class SheetMirror(
         val id = state.sheetId ?: return PushResult.Done
         if (state.takenOverBy != null && !takeOver) return PushResult.Stopped
         val me = device()
-        var revision = state.revision + 1
-        try {
+        val household = ledger.export.first()
+        return reaching {
             when (val check = sheet.check(id)) {
-                is SheetCheck.Found -> if (takeOver) {
-                    revision = (check.meta["revision"]?.toLongOrNull() ?: state.revision) + 1
-                } else if (takenOver(check.meta, me, state.revision)) {
-                    store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
-                    return PushResult.Stopped
-                }
                 SheetCheck.Trashed -> {
                     store.update { it.copy(trashed = true) }
-                    return PushResult.Stopped
+                    PushResult.Stopped
                 }
-                SheetCheck.Missing -> {}
+                // Deleted for good: make it again, and tell the owner, who has to share it again.
+                SheetCheck.Missing -> sheet.create(title).let { new ->
+                    store.update { it.copy(sheetId = new, newSheet = true) }
+                    write(new, household, revision = 1, me)
+                }
+                is SheetCheck.Found -> when {
+                    takeOver -> write(id, household, (check.meta["revision"]?.toLongOrNull() ?: state.revision) + 1, me)
+                    takenOver(check.meta, me, state.revision) -> {
+                        store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
+                        PushResult.Stopped
+                    }
+                    state.pushedHash == household.hashCode() && !state.signInNeeded && !state.trashed -> PushResult.Done
+                    else -> write(id, household, state.revision + 1, me)
+                }
             }
-        } catch (e: SignInNeeded) {
-            store.update { it.copy(signInNeeded = true) }
-            return PushResult.SignInNeeded
-        } catch (e: IOException) {
-            return PushResult.TryAgain
         }
-        val household = ledger.export.first()
-        if (state.pushedHash == household.hashCode() && !state.signInNeeded && !takeOver) return PushResult.Done
+    }
+
+    private suspend fun write(id: String, household: HouseholdExport, revision: Long, me: Device): PushResult {
         val at = clock()
         val meta = listOf("schemaVersion" to "1", "editorDevice" to me.id, "editorName" to me.name, "revision" to "$revision", "pushedAt" to at.toString())
-        try {
-            sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${me.name} · written by the app, edits are overwritten"))
-        } catch (e: SignInNeeded) {
-            store.update { it.copy(signInNeeded = true) }
-            return PushResult.SignInNeeded
-        } catch (e: IOException) {
-            return PushResult.TryAgain
-        }
+        sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${me.name} · written by the app, edits are overwritten"))
         store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
         return PushResult.Done
+    }
+
+    /** Runs [call] against Google; a lost sign-in or a network failure becomes the result, and the Sheet stays as it was. */
+    private suspend fun reaching(call: suspend () -> PushResult): PushResult = try {
+        call()
+    } catch (e: SignInNeeded) {
+        store.update { it.copy(signInNeeded = true) }
+        PushResult.SignInNeeded
+    } catch (e: IOException) {
+        PushResult.TryAgain
     }
 }

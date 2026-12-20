@@ -297,6 +297,21 @@ class SheetMirrorTest {
         assertEquals(listOf("Arun", "Meera"), sheet.tabs(new).getValue("Members").rows.drop(1).map { (it[1] as Cell.Text).text })
         assertEquals(MirrorStatus.Saved(now), mirror.status.first())
     }
+
+    @Test fun `a deleted Sheet is made again, and the owner is told to share the new one`() = runTest {
+        household()
+        mirror.connect()
+        sheet.deleted += sheet.find()!!
+        ledger.addMember("Amma")
+
+        assertEquals(PushResult.Done, mirror.push())
+
+        val new = sheet.find()!!
+        assertEquals(4, sheet.tabs(new).getValue("Members").rows.size)
+        assertEquals(MirrorStatus.Saved(now, newSheet = true), mirror.status.first())
+        mirror.noticeSeen()
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -312,7 +327,7 @@ class FakeSheet : SheetGateway {
 
     override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap(); ours += it }
 
-    override suspend fun find(): String? = ours.lastOrNull { it !in trashed }
+    override suspend fun find(): String? = ours.lastOrNull { it !in trashed && it !in deleted }
 
     val deleted = mutableSetOf<String>()
 
