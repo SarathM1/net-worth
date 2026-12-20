@@ -108,6 +108,54 @@ class SheetMirrorTest {
         )
         assertEquals(1, byAccount.frozenColumns)
     }
+
+    @Test fun `each push signs the hidden Meta tab with this phone and the next revision`() = runTest {
+        household()
+        mirror.connect()
+        now = Instant.parse("2026-12-21T04:00:00Z")
+        ledger.addMember("Amma")
+        mirror.push()
+
+        val meta = tab("Meta")
+        assertEquals(true, meta.hidden)
+        assertEquals(
+            mapOf("schemaVersion" to "1", "editorDevice" to "dev-1", "editorName" to "Pixel 9", "revision" to "2", "pushedAt" to "2026-12-21T04:00:00Z"),
+            meta.rows.drop(1).associate { (it[0] as Cell.Text).text to (it[1] as Cell.Text).text },
+        )
+    }
+
+    @Test fun `the status follows saves and pushes`() = runTest {
+        assertEquals(MirrorStatus.NotConnected, mirror.status.first())
+        val ids = household()
+        mirror.connect()
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+
+        ledger.record(dec, mapOf(ids.flat to 83_00_000, ids.loan to 39_00_000, ids.gold to 5_10_000))
+        assertEquals(MirrorStatus.Behind, mirror.status.first())
+
+        sheet.offline = true
+        assertEquals(PushResult.TryAgain, mirror.push())
+        assertEquals(MirrorStatus.Behind, mirror.status.first())
+
+        sheet.offline = false
+        now = Instant.parse("2026-12-20T09:00:00Z")
+        assertEquals(PushResult.Done, mirror.push())
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+        assertEquals(PushResult.Done, mirror.push())
+        assertEquals("nothing new to write", 2L, sheet.writes)
+    }
+
+    @Test fun `a push that needs a new sign-in says so until one succeeds`() = runTest {
+        household()
+        mirror.connect()
+        ledger.addMember("Amma")
+        sheet.signedOut = true
+        assertEquals(PushResult.SignInNeeded, mirror.push())
+        assertEquals(MirrorStatus.SignInNeeded, mirror.status.first())
+        sheet.signedOut = false
+        mirror.push()
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -118,5 +166,14 @@ class FakeSheet : SheetGateway {
     fun tabs(id: String) = files.getValue(id).second
 
     override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap() }
-    override suspend fun write(sheetId: String, tabs: List<Tab>) { files[sheetId] = title(sheetId) to tabs.associateBy { it.name } }
+    var offline = false
+    var signedOut = false
+    var writes = 0L
+
+    override suspend fun write(sheetId: String, tabs: List<Tab>) {
+        if (signedOut) throw SignInNeeded()
+        if (offline) throw java.io.IOException("offline")
+        files[sheetId] = title(sheetId) to tabs.associateBy { it.name }
+        writes++
+    }
 }
