@@ -8,12 +8,27 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.YearMonth
 
 /** A person in the Household who can own Accounts. */
 data class Member(val id: String, val name: String)
 
 /** One thing that holds value or debt. [shares] maps each owning Member's ID to their percentage. */
-data class Account(val id: String, val name: String, val type: AccountType, val shares: Map<String, Int>, val note: String)
+data class Account(
+    val id: String,
+    val name: String,
+    val type: AccountType,
+    val shares: Map<String, Int>,
+    val note: String,
+    /** First month this Account belongs to the Household. */
+    val addedIn: YearMonth,
+    /** First month an archived Account is left out of; null while it's active. */
+    val archivedFrom: YearMonth? = null,
+) {
+    /** Whether [month]'s Snapshot should include this Account. */
+    fun isIn(month: YearMonth) = addedIn <= month && (archivedFrom == null || month < archivedFrom)
+}
 
 /** What the owner fills in to add or edit an Account. */
 data class AccountDraft(val name: String, val typeId: String, val shares: Map<String, Int>, val note: String = "")
@@ -28,8 +43,11 @@ class RuleBroken(message: String) : IllegalStateException(message)
  * The Household's books: the one place that stores Members and what they own, and enforces the
  * rules about them. Screens and the Sheet mirror use this, never the database.
  */
-class HouseholdLedger private constructor(private val db: LedgerDatabase) {
+class HouseholdLedger private constructor(private val db: LedgerDatabase, private val today: () -> LocalDate) {
     private val dao = db.dao()
+
+    /** The calendar month today falls in: the latest one that can be recorded. */
+    val thisMonth: YearMonth get() = YearMonth.from(today())
 
     /** Members, in the owner's order. */
     val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
@@ -41,7 +59,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
         val typeById = types.associateBy { it.id }
         rows.map { (row, owners) ->
-            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note)
+            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note, row.addedIn, row.archivedFrom)
         }
     }
 
@@ -72,9 +90,38 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
         dao.placeMember(neighbour.id, rows[from].position)
     }
 
-    suspend fun addAccount(draft: AccountDraft): String = db.withTransaction {
+    /** Every recorded month, oldest first. */
+    val snapshots: Flow<List<Snapshot>> = combine(dao.snapshots(), accounts) { rows, accounts ->
+        rows.map { (row, valueRows) ->
+            // Values from an archived Account's later months stay stored, so restoring it brings them back.
+            val present = accounts.filter { it.isIn(row.month) }.map { it.id }.toSet()
+            val values = valueRows.filter { it.accountId in present }.associate { it.accountId to it.rupees }
+            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values))
+        }
+    }
+
+    /** What the monthly update starts from for [month]. */
+    fun monthUpdate(month: YearMonth): Flow<MonthUpdate> =
+        combine(accounts, snapshots) { accounts, snapshots -> monthUpdate(month, accounts, snapshots) }
+
+    /**
+     * Records [month] with a value in whole rupees for each Account, replacing any earlier Snapshot of it.
+     * An Account that was only added later starts in [month] instead if it's given a value.
+     */
+    suspend fun record(month: YearMonth, values: Map<String, Long>) = db.withTransaction {
+        val accounts = accounts.first()
+        accounts.firstOrNull { it.isIn(month) && it.id !in values }?.let { throw RuleBroken("${it.name} needs a value") }
+        if (values.isEmpty()) throw RuleBroken("Enter at least one value")
+        accounts.filter { it.id in values && it.addedIn > month }.forEach { dao.startAccount(it.id, month) }
+        dao.deleteSnapshot(month)
+        dao.insert(SnapshotRow(month, today()))
+        dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })
+    }
+
+    /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
+    suspend fun addAccount(draft: AccountDraft, from: YearMonth = thisMonth): String = db.withTransaction {
         val id = newId()
-        dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition()))
+        dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition(), from))
         dao.insertOwners(draft.ownersOf(id))
         id
     }
@@ -84,6 +131,12 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
         dao.deleteOwners(id)
         dao.insertOwners(draft.ownersOf(id))
     }
+
+    /** Leaves an Account out [from] that month onward. Earlier Snapshots keep it. */
+    suspend fun archiveAccount(id: String, from: YearMonth) = dao.archiveAccount(id, from)
+
+    /** Makes an archived Account active again, in every month since it was archived. */
+    suspend fun restoreAccount(id: String) = dao.archiveAccount(id, from = null)
 
     /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
     suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
@@ -103,10 +156,10 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     companion object {
         /** The phone's own copy, kept between launches. */
         fun open(context: Context) =
-            HouseholdLedger(Room.databaseBuilder(context, LedgerDatabase::class.java, "household.db").build())
+            HouseholdLedger(Room.databaseBuilder(context, LedgerDatabase::class.java, "household.db").build(), LocalDate::now)
 
-        fun inMemory(context: Context) =
-            HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build())
+        fun inMemory(context: Context, today: () -> LocalDate = LocalDate::now) =
+            HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build(), today)
     }
 }
 

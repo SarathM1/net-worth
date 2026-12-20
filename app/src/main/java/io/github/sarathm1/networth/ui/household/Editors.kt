@@ -71,7 +71,9 @@ internal fun MemberEditor(state: HouseholdState, id: String?, onBack: () -> Unit
 }
 
 @Composable
-internal fun AccountEditor(state: HouseholdState, id: String?, onBack: () -> Unit, onSave: (AccountDraft) -> Unit, onAddMember: () -> Unit) {
+internal fun AccountEditor(
+    state: HouseholdState, id: String?, onBack: () -> Unit, onSave: (AccountDraft) -> Unit, onAddMember: () -> Unit, addLabel: String = "Add Account",
+) {
     val account = state.accounts.firstOrNull { it.id == id }
     var name by rememberSaveable { mutableStateOf(account?.name.orEmpty()) }
     var typeId by rememberSaveable { mutableStateOf(account?.type?.id) }
@@ -86,7 +88,7 @@ internal fun AccountEditor(state: HouseholdState, id: String?, onBack: () -> Uni
         return
     }
     EditorPage(
-        if (id == null) "New Account" else "Edit Account", onBack, if (id == null) "Add Account" else "Save",
+        if (id == null) "New Account" else "Edit Account", onBack, if (id == null) addLabel else "Save",
         canSave = name.isNotBlank() && typeId != null && owner != null,
         onSave = { onSave(AccountDraft(name, typeId!!, mapOf(owner!! to 100), note.trim())) },
     ) {
