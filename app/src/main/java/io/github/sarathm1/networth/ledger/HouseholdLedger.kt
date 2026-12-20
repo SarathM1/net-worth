@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** A person in the Household who can own Accounts. */
@@ -22,6 +23,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
 
     /** Members, in the owner's order. */
     val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
+
+    /** Every type an Account can have. */
+    val accountTypes: Flow<List<AccountType>> = flowOf(BUILT_IN_TYPES)
 
     suspend fun addMember(name: String): Member = db.withTransaction {
         val row = MemberRow(newId(), name, dao.nextMemberPosition())
