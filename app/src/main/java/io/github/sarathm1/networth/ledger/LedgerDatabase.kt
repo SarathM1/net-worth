@@ -12,7 +12,11 @@ import androidx.room.Query
 import androidx.room.Relation
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+import java.time.YearMonth
 
 @Entity(tableName = "member")
 internal data class MemberRow(@PrimaryKey val id: String, val name: String, val position: Int)
@@ -20,7 +24,35 @@ internal data class MemberRow(@PrimaryKey val id: String, val name: String, val 
 @Entity(tableName = "account")
 internal data class AccountRow(
     @PrimaryKey val id: String, val name: String, val typeId: String, val note: String, val position: Int,
+    /** First month this Account belongs to. */
+    val addedIn: YearMonth,
 )
+
+/** One recorded month. Its values are in [SnapshotValueRow]; a month with no Snapshot has no rows at all. */
+@Entity(tableName = "snapshot")
+internal data class SnapshotRow(@PrimaryKey val month: YearMonth, val recordedOn: LocalDate)
+
+@Entity(
+    tableName = "snapshot_value", primaryKeys = ["month", "accountId"], indices = [Index("accountId")],
+    foreignKeys = [
+        ForeignKey(SnapshotRow::class, parentColumns = ["month"], childColumns = ["month"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(AccountRow::class, parentColumns = ["id"], childColumns = ["accountId"]),
+    ],
+)
+internal data class SnapshotValueRow(val month: YearMonth, val accountId: String, val rupees: Long)
+
+internal data class SnapshotWithValues(
+    @Embedded val snapshot: SnapshotRow,
+    @Relation(parentColumn = "month", entityColumn = "month") val values: List<SnapshotValueRow>,
+)
+
+/** Months are stored as 2026-12 and dates as 2026-12-20, so they sort correctly and read plainly. */
+internal class DateConverters {
+    @TypeConverter fun month(value: String?): YearMonth? = value?.let(YearMonth::parse)
+    @TypeConverter fun month(value: YearMonth?): String? = value?.toString()
+    @TypeConverter fun date(value: String): LocalDate = LocalDate.parse(value)
+    @TypeConverter fun date(value: LocalDate): String = value.toString()
+}
 
 /** One owner of one Account. The percentages of an Account's owners add up to 100. */
 @Entity(
@@ -73,11 +105,23 @@ internal interface LedgerDao {
     @Query("UPDATE account SET position = :position WHERE id = :id")
     suspend fun placeAccount(id: String, position: Int)
 
+    @Transaction
+    @Query("SELECT * FROM snapshot ORDER BY month")
+    fun snapshots(): Flow<List<SnapshotWithValues>>
+
+    @Insert suspend fun insert(row: SnapshotRow)
+
+    @Insert suspend fun insertValues(rows: List<SnapshotValueRow>)
+
     @Query("DELETE FROM ownership WHERE accountId = :accountId")
     suspend fun deleteOwners(accountId: String)
 }
 
-@Database(entities = [MemberRow::class, AccountRow::class, OwnershipRow::class], version = 1)
+@Database(
+    entities = [MemberRow::class, AccountRow::class, OwnershipRow::class, SnapshotRow::class, SnapshotValueRow::class],
+    version = 1,
+)
+@TypeConverters(DateConverters::class)
 internal abstract class LedgerDatabase : RoomDatabase() {
     abstract fun dao(): LedgerDao
 }

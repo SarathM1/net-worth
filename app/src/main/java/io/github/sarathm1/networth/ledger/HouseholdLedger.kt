@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.YearMonth
 
 /** A person in the Household who can own Accounts. */
 data class Member(val id: String, val name: String)
@@ -28,7 +30,7 @@ class RuleBroken(message: String) : IllegalStateException(message)
  * The Household's books: the one place that stores Members and what they own, and enforces the
  * rules about them. Screens and the Sheet mirror use this, never the database.
  */
-class HouseholdLedger private constructor(private val db: LedgerDatabase) {
+class HouseholdLedger private constructor(private val db: LedgerDatabase, private val today: () -> LocalDate) {
     private val dao = db.dao()
 
     /** Members, in the owner's order. */
@@ -72,9 +74,24 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
         dao.placeMember(neighbour.id, rows[from].position)
     }
 
-    suspend fun addAccount(draft: AccountDraft): String = db.withTransaction {
+    /** Every recorded month, oldest first. */
+    val snapshots: Flow<List<Snapshot>> = combine(dao.snapshots(), accounts) { rows, accounts ->
+        rows.map { (row, valueRows) ->
+            val values = valueRows.associate { it.accountId to it.rupees }
+            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values))
+        }
+    }
+
+    /** Records [month] with a value in whole rupees for each Account. */
+    suspend fun record(month: YearMonth, values: Map<String, Long>) = db.withTransaction {
+        dao.insert(SnapshotRow(month, today()))
+        dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })
+    }
+
+    /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
+    suspend fun addAccount(draft: AccountDraft, from: YearMonth = YearMonth.from(today())): String = db.withTransaction {
         val id = newId()
-        dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition()))
+        dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition(), from))
         dao.insertOwners(draft.ownersOf(id))
         id
     }
@@ -103,10 +120,10 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     companion object {
         /** The phone's own copy, kept between launches. */
         fun open(context: Context) =
-            HouseholdLedger(Room.databaseBuilder(context, LedgerDatabase::class.java, "household.db").build())
+            HouseholdLedger(Room.databaseBuilder(context, LedgerDatabase::class.java, "household.db").build(), LocalDate::now)
 
-        fun inMemory(context: Context) =
-            HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build())
+        fun inMemory(context: Context, today: () -> LocalDate = LocalDate::now) =
+            HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build(), today)
     }
 }
 
