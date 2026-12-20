@@ -110,4 +110,17 @@ class SnapshotsTest {
         assertEquals(listOf("Gold", "Old RD"), ledger.monthUpdate(nov).first().accounts.map { it.name })
         assertEquals(listOf(7_00_000L, 6_12_000L), ledger.snapshots.first().map { it.netWorth })
     }
+
+    @Test fun `a restored Account comes back with its last known value`() = runTest {
+        val gold = account("Gold", "gold")
+        val rd = account("Old RD", "rd")
+        ledger.record(oct, mapOf(gold to 5_90_000, rd to 1_00_000))
+        ledger.archiveAccount(rd, from = nov)
+        ledger.record(nov, mapOf(gold to 6_00_000))
+        ledger.restoreAccount(rd)
+
+        val update = ledger.monthUpdate(dec).first()
+        assertEquals(nov, update.prefilledFrom)
+        assertEquals(mapOf(gold to 6_00_000L, rd to 1_00_000L), update.values)
+    }
 }

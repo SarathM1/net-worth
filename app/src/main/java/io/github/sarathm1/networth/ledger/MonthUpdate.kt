@@ -18,12 +18,15 @@ data class MonthUpdate(
 
 internal fun monthUpdate(month: YearMonth, accounts: List<Account>, snapshots: List<Snapshot>): MonthUpdate {
     val recorded = snapshots.firstOrNull { it.month == month }
-    val earlier = snapshots.lastOrNull { it.month < month }
+    val earlier = snapshots.filter { it.month < month }
+    val present = accounts.filter { it.isIn(month) }
+    // Latest value per Account: a restored one may be missing from the month just before.
+    val carried = earlier.fold(emptyMap<String, Long>()) { values, snapshot -> values + snapshot.values }
     return MonthUpdate(
         month = month,
         recordedOn = recorded?.recordedOn,
-        prefilledFrom = if (recorded == null) earlier?.month else null,
-        accounts = accounts.filter { it.isIn(month) },
-        values = (recorded ?: earlier)?.values.orEmpty(),
+        prefilledFrom = if (recorded == null) earlier.lastOrNull()?.month else null,
+        accounts = present,
+        values = recorded?.values ?: carried.filterKeys { id -> present.any { it.id == id } },
     )
 }

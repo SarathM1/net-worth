@@ -126,6 +126,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Leaves an Account out [from] that month onward. Earlier Snapshots keep it. */
     suspend fun archiveAccount(id: String, from: YearMonth) = dao.archiveAccount(id, from)
 
+    /** Makes an archived Account active again, in every month since it was archived. */
+    suspend fun restoreAccount(id: String) = dao.archiveAccount(id, from = null)
+
     /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
     suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
         val sideOf = accounts.first().associate { it.id to it.type.side }
