@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /** Holds what the whole app shares: one ledger, one lock, the security settings and the Sheet mirror. */
 class NetWorthApp : Application() {
@@ -40,11 +41,11 @@ class NetWorthApp : Application() {
 
     private val debug get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val google by lazy { GoogleAccess(this) }
-    private val mirrorStore by lazy { MirrorStore(PreferenceDataStoreFactory.create { preferencesDataStoreFile("mirror") }) }
+    val mirrorStore by lazy { MirrorStore(PreferenceDataStoreFactory.create { preferencesDataStoreFile("mirror") }) }
     val mirror by lazy {
         SheetMirror(
             ledger, GoogleSheet(google, tag = if (debug) "household-debug" else "household"), mirrorStore,
-            device = { Device(mirrorStore.deviceId(), deviceName()) }, title = if (debug) "NetWorth (debug)" else "NetWorth",
+            device = { Device(mirrorStore.deviceId(), mirrorStore.deviceName.first() ?: deviceName()) }, title = if (debug) "NetWorth (debug)" else "NetWorth",
         )
     }
     val mirrorState get() = mirrorStore.state
@@ -57,8 +58,8 @@ class NetWorthApp : Application() {
         scope.launch { if (mirrorStore.current().sheetId != null) PushWorker.schedule(this@NetWorthApp) }
     }
 
-    /** What the owner calls this phone: its own name if set, else maker and model. */
-    private fun deviceName(): String =
+    /** The phone's own name if set in Android, else maker and model. */
+    fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 }

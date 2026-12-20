@@ -108,6 +108,12 @@ class SheetMirror(
     /** Writes this phone's Household over whatever another phone saved; Sheets' version history keeps the old copy. */
     suspend fun overwrite(): PushResult = push(takeOver = true)
 
+    /** The Sheet's current name in Drive, or null if Google can't be reached. */
+    suspend fun sheetName(): String? = store.current().sheetId?.let { runCatching { sheet.name(it) }.getOrNull() }
+
+    /** Forgets the Sheet on this phone. The Sheet stays in Drive, and this phone's data stays here. */
+    suspend fun disconnect() = store.update { MirrorState() }
+
     /** The owner has seen that the Sheet was made again. */
     suspend fun noticeSeen() = store.update { it.copy(newSheet = false) }
 

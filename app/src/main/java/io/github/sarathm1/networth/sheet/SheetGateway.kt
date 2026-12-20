@@ -47,6 +47,9 @@ interface SheetGateway {
     /** Whether the Sheet is still there, and what its Meta tab says. */
     suspend fun check(sheetId: String): SheetCheck
 
+    /** The Sheet's name in Drive, which the owner may have changed. */
+    suspend fun name(sheetId: String): String
+
     /** Takes the Sheet out of Drive's trash. */
     suspend fun untrash(sheetId: String)
 

@@ -1,6 +1,9 @@
 package io.github.sarathm1.networth.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +37,7 @@ import java.io.IOException
 
 private const val CONNECTING = "Connecting…"
 private const val OPENING = "Opening your Drive…"
+private const val DISCONNECTING = "Disconnecting…"
 
 /**
  * Connect a Google account, which restores the newest Sheet onto an empty phone or else creates
@@ -47,6 +51,8 @@ fun SheetSection() {
     var busy by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var confirmReplace by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val show = rememberGoogleScreens()
     val scope = rememberCoroutineScope()
 
@@ -86,9 +92,19 @@ fun SheetSection() {
             run(CONNECTING) { if (app.google.connect(show)) app.mirror.connect(app.google.email()) }
         }
     } else {
+        var name by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(state.sheetId) { name = app.mirror.sheetName() }
         LedgerRow {
-            Text(state.email ?: "Connected", style = MaterialTheme.typography.bodyLarge)
+            Text(name ?: "Your Sheet", style = MaterialTheme.typography.bodyLarge)
             StatusLine(status, Modifier.padding(top = 2.dp))
+        }
+        LedgerRow({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.google.com/spreadsheets/d/${state.sheetId}/edit"))) }, trailing = { Arrow() }) {
+            Text("Open Sheet in Drive", style = MaterialTheme.typography.bodyLarge)
+            Note("View it, or share it with family")
+        }
+        LedgerRow {
+            Text("Google account", style = MaterialTheme.typography.bodyLarge)
+            Note(state.email ?: "Connected")
         }
     }
     TextAction(if (busy == OPENING) OPENING else "Use an existing Sheet…") {
@@ -98,7 +114,26 @@ fun SheetSection() {
             if (household.members.isEmpty() && household.accounts.isEmpty() && household.stored.isEmpty()) useExisting() else confirmReplace = true
         }
     }
+    if (state.sheetId != null) TextAction("Disconnect Google account", owe = true) { confirmDisconnect = true }
     problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+
+    if (confirmDisconnect) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("Disconnect Google account?") },
+            text = { Text("This phone stops saving to the Sheet and gives up its access to Drive. The Sheet stays in Drive, and everything stays on this phone.") },
+            confirmButton = {
+                TextButton({
+                    confirmDisconnect = false
+                    run(DISCONNECTING) {
+                        runCatching { app.google.revoke(state.email) }.onFailure { Log.w("NetWorth", "Revoking Google access failed", it) }
+                        app.mirror.disconnect()
+                    }
+                }) { Text("Disconnect") }
+            },
+            dismissButton = { TextButton({ confirmDisconnect = false }) { Text("Cancel") } },
+        )
+    }
 
     if (confirmReplace) {
         AlertDialog(

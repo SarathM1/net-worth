@@ -7,6 +7,8 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import android.accounts.Account
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -65,6 +67,13 @@ class GoogleAccess(private val context: Context) {
             result = client.getAuthorizationResultFromIntent(data)
         }
         return result.tokenResponseParams?.getString("picked_file_ids")?.split(',')?.map(String::trim)?.firstOrNull(String::isNotEmpty)
+    }
+
+    /** Withdraws the app's access to [email]'s Drive. */
+    suspend fun revoke(email: String?) {
+        val request = RevokeAccessRequest.builder().setScopes(listOf(Scope(DRIVE_FILE)))
+        email?.let { request.setAccount(Account(it, "com.google")) }
+        client.revokeAccess(request.build()).await()
     }
 
     /** The signed-in account's address; `drive.file` alone doesn't give it, Drive's `about` does. */
