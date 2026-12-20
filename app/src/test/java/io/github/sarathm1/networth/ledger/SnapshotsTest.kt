@@ -75,4 +75,15 @@ class SnapshotsTest {
         assertEquals(emptyMap<String, Long>(), update.values)
         assertEquals(listOf("Gold"), update.accounts.map { it.name })
     }
+
+    @Test fun `an Account added this month isn't part of earlier months`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(nov, mapOf(gold to 6_00_000))
+        val deposit = account("New FD", "fd", from = dec)
+
+        assertEquals(listOf("Gold"), ledger.monthUpdate(nov).first().accounts.map { it.name })
+        val december = ledger.monthUpdate(dec).first()
+        assertEquals(listOf("Gold", "New FD"), december.accounts.map { it.name })
+        assertEquals("no value yet", null, december.values[deposit])
+    }
 }

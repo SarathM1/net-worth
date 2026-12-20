@@ -23,7 +23,7 @@ internal fun monthUpdate(month: YearMonth, accounts: List<Account>, snapshots: L
         month = month,
         recordedOn = recorded?.recordedOn,
         prefilledFrom = if (recorded == null) earlier?.month else null,
-        accounts = accounts,
+        accounts = accounts.filter { it.isIn(month) },
         values = (recorded ?: earlier)?.values.orEmpty(),
     )
 }

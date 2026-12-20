@@ -15,7 +15,18 @@ import java.time.YearMonth
 data class Member(val id: String, val name: String)
 
 /** One thing that holds value or debt. [shares] maps each owning Member's ID to their percentage. */
-data class Account(val id: String, val name: String, val type: AccountType, val shares: Map<String, Int>, val note: String)
+data class Account(
+    val id: String,
+    val name: String,
+    val type: AccountType,
+    val shares: Map<String, Int>,
+    val note: String,
+    /** First month this Account belongs to the Household. */
+    val addedIn: YearMonth,
+) {
+    /** Whether [month]'s Snapshot should include this Account. */
+    fun isIn(month: YearMonth) = addedIn <= month
+}
 
 /** What the owner fills in to add or edit an Account. */
 data class AccountDraft(val name: String, val typeId: String, val shares: Map<String, Int>, val note: String = "")
@@ -43,7 +54,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
         val typeById = types.associateBy { it.id }
         rows.map { (row, owners) ->
-            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note)
+            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note, row.addedIn)
         }
     }
 
