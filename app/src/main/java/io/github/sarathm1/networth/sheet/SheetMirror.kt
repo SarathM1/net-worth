@@ -94,7 +94,8 @@ class SheetMirror(
         ledger.replaceAll(readHousehold(tabs))
         sheet.claim(sheetId)
         val revision = readMeta(tabs)["revision"]?.toLongOrNull() ?: 0
-        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false, takenOverBy = null, takenOverAt = null) }
+        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false) }
+        // A takeover is only over once this phone's push lands; until then it stays stopped.
         return push(takeOver = true)
     }
 

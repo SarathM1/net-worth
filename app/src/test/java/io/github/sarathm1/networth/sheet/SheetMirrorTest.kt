@@ -325,6 +325,19 @@ class SheetMirrorTest {
         assertEquals(PushResult.Done, mirror.push())
         assertEquals(MirrorStatus.Saved(now), mirror.status.first())
     }
+
+    @Test fun `a phone stays stopped until its restore reaches the Sheet`() = runTest {
+        household()
+        mirror.connect()
+        phone("Vivo X300 FE").mirror.restore(sheet.only)
+        ledger.addMember("Amma")
+        mirror.push()
+
+        sheet.offline = true
+        assertEquals(PushResult.TryAgain, mirror.restore(sheet.only))
+        assertEquals(MirrorStatus.TakenOver("Vivo X300 FE", now), mirror.status.first())
+        assertEquals(PushResult.Stopped, mirror.push())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */

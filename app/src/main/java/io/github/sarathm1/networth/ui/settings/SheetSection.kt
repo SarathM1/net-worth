@@ -1,12 +1,6 @@
 package io.github.sarathm1.networth.ui.settings
 
-import android.app.Activity
-import android.content.Intent
-import android.content.IntentSender
 import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -32,8 +26,8 @@ import io.github.sarathm1.networth.ui.components.LedgerRow
 import io.github.sarathm1.networth.ui.components.Note
 import io.github.sarathm1.networth.ui.components.SectionHeading
 import io.github.sarathm1.networth.ui.components.TextAction
-import io.github.sarathm1.networth.ui.dashboard.statusLine
-import kotlinx.coroutines.CompletableDeferred
+import io.github.sarathm1.networth.ui.sheet.StatusLine
+import io.github.sarathm1.networth.ui.sheet.rememberGoogleScreens
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -53,17 +47,8 @@ fun SheetSection() {
     var busy by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var confirmReplace by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<CompletableDeferred<Intent?>?>(null) }
-    val launcher = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
-        pending?.complete(result.data.takeIf { result.resultCode == Activity.RESULT_OK })
-    }
+    val show = rememberGoogleScreens()
     val scope = rememberCoroutineScope()
-
-    /** Shows one of Google's screens and waits for its answer. */
-    suspend fun show(sender: IntentSender): Intent? {
-        app.lock.leavingForGoogle()
-        return CompletableDeferred<Intent?>().also { pending = it; launcher.launch(IntentSenderRequest.Builder(sender).build()) }.await()
-    }
 
     fun run(label: String, work: suspend () -> Unit) {
         if (busy != null) return
@@ -90,7 +75,7 @@ fun SheetSection() {
     }
 
     fun useExisting() = run(OPENING) {
-        val picked = app.google.pick(::show) ?: return@run
+        val picked = app.google.pick(show) ?: return@run
         app.mirror.restore(picked, app.google.email())
     }
 
@@ -98,12 +83,12 @@ fun SheetSection() {
     if (state.sheetId == null) {
         Note("Connect a Google account to keep a copy of everything in a Sheet in its Drive. The app can only see files it creates or you pick.", Modifier.padding(top = 12.dp))
         TextAction(if (busy == CONNECTING) CONNECTING else "Connect Google account") {
-            run(CONNECTING) { if (app.google.connect(::show)) app.mirror.connect(app.google.email()) }
+            run(CONNECTING) { if (app.google.connect(show)) app.mirror.connect(app.google.email()) }
         }
     } else {
         LedgerRow {
             Text(state.email ?: "Connected", style = MaterialTheme.typography.bodyLarge)
-            Note(statusLine(status))
+            StatusLine(status, Modifier.padding(top = 2.dp))
         }
     }
     TextAction(if (busy == OPENING) OPENING else "Use an existing Sheet…") {

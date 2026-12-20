@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Holds what the whole app shares: one ledger, one lock, the security settings and the Sheet mirror. */
 class NetWorthApp : Application() {
@@ -52,6 +53,8 @@ class NetWorthApp : Application() {
         super.onCreate()
         // Whenever the Sheet falls behind, queue a push; WorkManager waits for a network and retries.
         mirror.status.onEach { if (it == MirrorStatus.Behind) PushWorker.schedule(this) }.launchIn(scope)
+        // And check once per launch, so a phone another phone took over finds out without saving first.
+        scope.launch { if (mirrorStore.current().sheetId != null) PushWorker.schedule(this@NetWorthApp) }
     }
 
     /** What the owner calls this phone: its own name if set, else maker and model. */
