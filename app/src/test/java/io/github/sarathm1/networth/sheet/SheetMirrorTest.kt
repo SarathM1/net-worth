@@ -215,6 +215,23 @@ class SheetMirrorTest {
         assertEquals(kept, store.current().sheetId)
         assertEquals("no new Sheet", 2, sheet.count)
     }
+
+    @Test fun `a Sheet the owner picks becomes the one a reinstall finds`() = runTest {
+        household()
+        mirror.connect()
+        val original = sheet.only
+        val imported = sheet.add("NetWorth (imported)", sheet.tabs(original).mapValues { it.value.rows })
+        sheet.trashed += original
+
+        fun phone(name: String) = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2027, 1, 3) }.let { l ->
+            l to SheetMirror(l, sheet, MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "$name.preferences_pb") }), { Device(name, name) }, "NetWorth")
+        }
+        phone("picked").second.restore(imported)
+        val (reinstalled, mirror) = phone("reinstalled")
+        mirror.connect()
+
+        assertEquals(ledger.export.first(), reinstalled.export.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -231,6 +248,8 @@ class FakeSheet : SheetGateway {
     override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap(); ours += it }
 
     override suspend fun find(): String? = ours.lastOrNull { it !in trashed }
+
+    override suspend fun claim(sheetId: String) { if (sheetId !in ours) ours += sheetId }
 
     /** A Sheet someone else made, which the owner could pick. */
     fun add(title: String, rows: Map<String, List<List<Cell>>>): String =

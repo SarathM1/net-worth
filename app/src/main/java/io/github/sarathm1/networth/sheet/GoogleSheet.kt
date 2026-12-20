@@ -18,9 +18,11 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         val created = JSONObject(google.call("POST", SHEETS, JSONObject().put("properties",
             JSONObject().put("title", title).put("locale", LOCALE).put("timeZone", "Asia/Kolkata"))
             .put("sheets", JSONArray().put(JSONObject().put("properties", JSONObject().put("title", "Overview"))))))
-        val id = created.getString("spreadsheetId")
-        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$id?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
-        return id
+        return created.getString("spreadsheetId").also { claim(it) }
+    }
+
+    override suspend fun claim(sheetId: String) {
+        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
     }
 
     override suspend fun find(): String? {

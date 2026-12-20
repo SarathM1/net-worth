@@ -60,6 +60,7 @@ class SheetMirror(
     suspend fun restore(sheetId: String, email: String? = null): PushResult {
         val tabs = sheet.read(sheetId)
         ledger.replaceAll(readHousehold(tabs))
+        sheet.claim(sheetId)
         val revision = readMeta(tabs)["revision"]?.toLongOrNull() ?: 0
         store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false) }
         return push()

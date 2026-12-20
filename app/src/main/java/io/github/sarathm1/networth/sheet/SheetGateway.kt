@@ -35,6 +35,9 @@ interface SheetGateway {
     /** Replaces every app-managed tab with [tabs], in this order, in one go. */
     suspend fun write(sheetId: String, tabs: List<Tab>)
 
+    /** Tags a Sheet the owner picked as the Household's, so [find] finds it from now on. */
+    suspend fun claim(sheetId: String)
+
     /** The newest Sheet this app created in the owner's Drive that isn't in the bin, if any. */
     suspend fun find(): String?
 
