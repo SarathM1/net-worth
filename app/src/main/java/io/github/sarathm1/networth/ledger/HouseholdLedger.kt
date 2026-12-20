@@ -4,12 +4,19 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** A person in the Household who can own Accounts. */
 data class Member(val id: String, val name: String)
+
+/** One thing that holds value or debt. [shares] maps each owning Member's ID to their percentage. */
+data class Account(val id: String, val name: String, val type: AccountType, val shares: Map<String, Int>, val note: String)
+
+/** What the owner fills in to add or edit an Account. */
+data class AccountDraft(val name: String, val typeId: String, val shares: Map<String, Int>, val note: String = "")
 
 /** Which way to move a row in a reorderable list. */
 enum class Direction(internal val step: Int) { Up(-1), Down(1) }
@@ -27,6 +34,14 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     /** Every type an Account can have. */
     val accountTypes: Flow<List<AccountType>> = flowOf(BUILT_IN_TYPES)
 
+    /** Accounts, in the owner's order. */
+    val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
+        val typeById = types.associateBy { it.id }
+        rows.map { (row, owners) ->
+            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note)
+        }
+    }
+
     suspend fun addMember(name: String): Member = db.withTransaction {
         val row = MemberRow(newId(), name, dao.nextMemberPosition())
         dao.insert(row)
@@ -42,6 +57,13 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
         val neighbour = rows.getOrNull(from + direction.step) ?: return@withTransaction
         dao.placeMember(id, neighbour.position)
         dao.placeMember(neighbour.id, rows[from].position)
+    }
+
+    suspend fun addAccount(draft: AccountDraft): String = db.withTransaction {
+        val id = newId()
+        dao.insert(AccountRow(id, draft.name, draft.typeId, draft.note, dao.nextAccountPosition()))
+        dao.insertOwners(draft.shares.map { (memberId, percent) -> OwnershipRow(id, memberId, percent) })
+        id
     }
 
     companion object {
