@@ -24,6 +24,13 @@ data class MirrorState(
     /** Fingerprint of the Household as last pushed; a different one means the Sheet is behind. */
     val pushedHash: Int? = null,
     val signInNeeded: Boolean = false,
+    /** Set when another phone has pushed since this one did: its name and when it pushed. */
+    val takenOverBy: String? = null,
+    val takenOverAt: Instant? = null,
+    /** The Sheet was found in Drive's trash. */
+    val trashed: Boolean = false,
+    /** The Sheet had been deleted, so the app made a new one; the owner hasn't seen the notice yet. */
+    val newSheet: Boolean = false,
 )
 
 /** Kept on this phone only, in DataStore (ADR 0001). */
@@ -31,10 +38,13 @@ class MirrorStore(private val store: DataStore<Preferences>) {
     val state: Flow<MirrorState> = store.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map {
-            MirrorState(
-                it[SHEET], it[EMAIL], it[REVISION] ?: 0, it[PUSHED_AT]?.let(Instant::ofEpochMilli), it[HASH], it[SIGN_IN] == 1,
-            )
+            read(it)
         }
+
+    private fun read(it: Preferences) = MirrorState(
+        it[SHEET], it[EMAIL], it[REVISION] ?: 0, it[PUSHED_AT]?.let(Instant::ofEpochMilli), it[HASH], it[SIGN_IN] == 1,
+        it[TAKEN_BY], it[TAKEN_AT]?.let(Instant::ofEpochMilli), it[TRASHED] == 1, it[NEW_SHEET] == 1,
+    )
 
     suspend fun current() = state.first()
 
@@ -47,10 +57,12 @@ class MirrorStore(private val store: DataStore<Preferences>) {
 
     suspend fun update(change: (MirrorState) -> MirrorState) {
         store.edit { prefs ->
-            val old = MirrorState(prefs[SHEET], prefs[EMAIL], prefs[REVISION] ?: 0, prefs[PUSHED_AT]?.let(Instant::ofEpochMilli), prefs[HASH], prefs[SIGN_IN] == 1)
-            val new = change(old)
+            val new = change(read(prefs))
             prefs.set(SHEET, new.sheetId); prefs.set(EMAIL, new.email); prefs[REVISION] = new.revision
             prefs.set(PUSHED_AT, new.pushedAt?.toEpochMilli()); prefs.set(HASH, new.pushedHash); prefs[SIGN_IN] = if (new.signInNeeded) 1 else 0
+            prefs.set(TAKEN_BY, new.takenOverBy); prefs.set(TAKEN_AT, new.takenOverAt?.toEpochMilli())
+            prefs[TRASHED] = if (new.trashed) 1 else 0
+            prefs[NEW_SHEET] = if (new.newSheet) 1 else 0
         }
     }
 
@@ -66,5 +78,9 @@ class MirrorStore(private val store: DataStore<Preferences>) {
         val HASH = intPreferencesKey("pushed_hash")
         val SIGN_IN = intPreferencesKey("sign_in_needed")
         val DEVICE = stringPreferencesKey("device_id")
+        val TAKEN_BY = stringPreferencesKey("taken_over_by")
+        val TAKEN_AT = longPreferencesKey("taken_over_at")
+        val TRASHED = intPreferencesKey("trashed")
+        val NEW_SHEET = intPreferencesKey("new_sheet")
     }
 }

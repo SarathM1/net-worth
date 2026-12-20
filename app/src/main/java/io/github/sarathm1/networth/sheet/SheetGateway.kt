@@ -27,6 +27,15 @@ internal fun fromSerial(days: Double): LocalDate = EPOCH.plusDays(days.toLong())
 /** One tab, rewritten in full on every push. */
 data class Tab(val name: String, val rows: List<List<Cell>>, val frozenRows: Int = 1, val frozenColumns: Int = 0, val hidden: Boolean = false)
 
+/** What Drive says about the Household's Sheet before a push. */
+sealed interface SheetCheck {
+    /** It's there; [meta] is its Meta tab, empty if it has none yet. */
+    data class Found(val meta: Map<String, String>) : SheetCheck
+    data object Trashed : SheetCheck
+    /** Deleted for good, or no longer shared with the app. */
+    data object Missing : SheetCheck
+}
+
 /** The Google Sheet, as the mirror sees it. The real one talks to Google; tests use an in-memory fake. */
 interface SheetGateway {
     /** Makes a new, tagged Sheet in the owner's Drive and returns its ID. */
@@ -34,6 +43,12 @@ interface SheetGateway {
 
     /** Replaces every app-managed tab with [tabs], in this order, in one go. */
     suspend fun write(sheetId: String, tabs: List<Tab>)
+
+    /** Whether the Sheet is still there, and what its Meta tab says. */
+    suspend fun check(sheetId: String): SheetCheck
+
+    /** Takes the Sheet out of Drive's trash. */
+    suspend fun untrash(sheetId: String)
 
     /** Tags a Sheet the owner picked as the Household's, so [find] finds it from now on. */
     suspend fun claim(sheetId: String)

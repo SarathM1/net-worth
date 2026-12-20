@@ -53,6 +53,9 @@ import io.github.sarathm1.networth.ui.household.countOf
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
 import io.github.sarathm1.networth.sheet.MirrorStatus
+import io.github.sarathm1.networth.ui.sheet.ReadOnlyStrip
+import io.github.sarathm1.networth.ui.sheet.SheetNotices
+import io.github.sarathm1.networth.ui.sheet.StatusLine
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,7 +65,7 @@ import kotlin.math.abs
 
 /** The front page: the latest recorded month for the Household, or for one Member. */
 @Composable
-fun DashboardScreen(onUpdate: () -> Unit, onSettings: () -> Unit, viewModel: DashboardViewModel = viewModel(factory = DashboardViewModel.Factory)) {
+fun DashboardScreen(onUpdate: () -> Unit, onSettings: () -> Unit, readOnly: (() -> Unit)? = null, viewModel: DashboardViewModel = viewModel(factory = DashboardViewModel.Factory)) {
     var table by rememberSaveable { mutableStateOf(false) }
     var all by rememberSaveable { mutableStateOf(false) }
     BackHandler(table) { table = false }
@@ -103,7 +106,8 @@ fun DashboardScreen(onUpdate: () -> Unit, onSettings: () -> Unit, viewModel: Das
             page.previous?.let { previous -> item { Moved(state, page, monthName(previous.month, page.month.year)) } }
             item { Spacer(Modifier.height(24.dp)) }
         }
-        PinnedAction("Update ${monthName(state.thisMonth, state.thisMonth.year)} →", onClick = onUpdate)
+        if (readOnly != null) ReadOnlyStrip(onResolve = readOnly)
+        else PinnedAction("Update ${monthName(state.thisMonth, state.thisMonth.year)} →", onClick = onUpdate)
     }
 }
 
@@ -134,7 +138,8 @@ private fun Headline(state: DashboardState, page: Dashboard, months: List<MonthN
     if (months.size > 2 && start.month != page.previous?.month) {
         ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(months.size - 1, "month")}")
     }
-    Note(statusLine(state.sheet), Modifier.padding(top = 8.dp))
+    StatusLine(state.sheet, Modifier.padding(top = 8.dp))
+    SheetNotices(Modifier.padding(top = 12.dp))
     state.member?.let { Note("Own Accounts in full, Joint Accounts at ${it.name}’s share.", Modifier.padding(top = 8.dp)) }
 }
 
@@ -192,9 +197,11 @@ private fun Moved(state: DashboardState, page: Dashboard, since: String) {
 /** The Sheet's state, in one line under net worth. */
 fun statusLine(status: MirrorStatus): String = when (status) {
     MirrorStatus.NotConnected -> "Only on this phone · connect Google in Settings"
-    is MirrorStatus.Saved -> "Saved to Sheet · ${savedWhen(status.at)}"
+    is MirrorStatus.Saved -> "Saved to ${if (status.newSheet) "a new Sheet" else "Sheet"} · ${savedWhen(status.at)}"
     MirrorStatus.Behind -> "Not in Sheet yet · will retry when online"
-    MirrorStatus.SignInNeeded -> "Not in Sheet · sign in to Google again in Settings"
+    MirrorStatus.SignInNeeded -> "Not saving to Sheet · sign in needed"
+    is MirrorStatus.TakenOver -> "Not saving to Sheet · another phone took over"
+    MirrorStatus.Trashed -> "Not saving to Sheet · it’s in Drive’s trash"
 }
 
 private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)

@@ -21,6 +21,26 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         return created.getString("spreadsheetId").also { claim(it) }
     }
 
+    override suspend fun check(sheetId: String): SheetCheck {
+        val file = try {
+            JSONObject(google.call("GET", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=trashed"))
+        } catch (e: GoogleRefused) {
+            if (e.code == 404) return SheetCheck.Missing else throw e
+        }
+        if (file.optBoolean("trashed")) return SheetCheck.Trashed
+        val values = try {
+            JSONObject(google.call("GET", "$SHEETS/$sheetId/values/Meta!A2:B50")).optJSONArray("values")
+        } catch (e: GoogleRefused) {
+            if (e.code == 400) return SheetCheck.Found(emptyMap()) else throw e // no Meta tab yet
+        }
+        val rows = values?.let { a -> (0 until a.length()).map(a::getJSONArray) }.orEmpty()
+        return SheetCheck.Found(rows.filter { it.length() >= 2 }.associate { it.getString(0) to it.getString(1) })
+    }
+
+    override suspend fun untrash(sheetId: String) {
+        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("trashed", false))
+    }
+
     override suspend fun claim(sheetId: String) {
         google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
     }
