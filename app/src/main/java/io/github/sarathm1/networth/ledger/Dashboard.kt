@@ -15,7 +15,12 @@ data class Dashboard(
     val owed: Long,
     /** The recorded month before this one, which changes are measured against. */
     val previous: MonthNetWorth?,
-)
+    /** Every month from the first recorded one to this, oldest first, empty ones included. */
+    val history: List<MonthNetWorth>,
+) {
+    /** The last 12 recorded months, with any empty months between them. */
+    val recent: List<MonthNetWorth> = history.filter { it.netWorth != null }.takeLast(12).first().let { first -> history.dropWhile { it !== first } }
+}
 
 /** What one page of the dashboard counts: whole Accounts for the Household, or one Member's share of each. */
 private class Scope(private val memberId: String?) {
@@ -38,5 +43,7 @@ internal fun dashboard(memberId: String?, allAccounts: List<Account>, snapshots:
         owned = total(Side.Asset),
         owed = total(Side.Liability),
         previous = snapshots.dropLast(1).lastOrNull()?.let { MonthNetWorth(it.month, scope.netWorth(it)) },
+        history = generateSequence(snapshots.first().month) { it.plusMonths(1) }.takeWhile { it <= latest.month }
+            .map { month -> MonthNetWorth(month, snapshots.firstOrNull { it.month == month }?.let(scope::netWorth)) }.toList(),
     )
 }

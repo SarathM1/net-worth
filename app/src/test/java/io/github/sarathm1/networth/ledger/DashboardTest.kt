@@ -67,4 +67,28 @@ class DashboardTest {
         assertEquals(20_00_000L, page.owed)
         assertEquals(MonthNetWorth(oct, 24_00_000), page.previous)
     }
+
+    @Test fun `the trend keeps empty months as gaps`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(sep, mapOf(gold to 5_80_000))
+        ledger.record(oct, mapOf(gold to 5_90_000))
+        ledger.record(dec, mapOf(gold to 6_12_000))
+
+        val nov = YearMonth.of(2026, 11)
+        val expected = listOf(MonthNetWorth(sep, 5_80_000), MonthNetWorth(oct, 5_90_000), MonthNetWorth(nov, null), MonthNetWorth(dec, 6_12_000))
+        assertEquals(expected, dashboard()!!.history)
+        assertEquals("all of it fits in a year", expected, dashboard()!!.recent)
+    }
+
+    @Test fun `recent history is the last 12 recorded months, however many empty ones lie between`() = runTest {
+        val gold = account("Gold", "gold")
+        // 14 recorded months, October 2025 to December 2026, with July 2026 empty.
+        val months = generateSequence(YearMonth.of(2025, 10)) { it.plusMonths(1) }.takeWhile { it <= dec } - YearMonth.of(2026, 7)
+        months.forEachIndexed { i, month -> ledger.record(month, mapOf(gold to 1_000L * (i + 1))) }
+
+        val page = dashboard()!!
+        assertEquals(YearMonth.of(2025, 12), page.recent.first().month)
+        assertEquals(12, page.recent.count { it.netWorth != null })
+        assertEquals(YearMonth.of(2025, 10), page.history.first().month)
+    }
 }
