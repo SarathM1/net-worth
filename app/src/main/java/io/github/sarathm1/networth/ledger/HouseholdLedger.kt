@@ -82,8 +82,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         }
     }
 
-    /** Records [month] with a value in whole rupees for each Account. */
+    /** Records [month] with a value in whole rupees for each Account, replacing any earlier Snapshot of it. */
     suspend fun record(month: YearMonth, values: Map<String, Long>) = db.withTransaction {
+        dao.deleteSnapshot(month)
         dao.insert(SnapshotRow(month, today()))
         dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })
     }

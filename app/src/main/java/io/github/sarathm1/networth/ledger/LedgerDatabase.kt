@@ -109,6 +109,9 @@ internal interface LedgerDao {
     @Query("SELECT * FROM snapshot ORDER BY month")
     fun snapshots(): Flow<List<SnapshotWithValues>>
 
+    @Query("DELETE FROM snapshot WHERE month = :month")
+    suspend fun deleteSnapshot(month: YearMonth)
+
     @Insert suspend fun insert(row: SnapshotRow)
 
     @Insert suspend fun insertValues(rows: List<SnapshotValueRow>)

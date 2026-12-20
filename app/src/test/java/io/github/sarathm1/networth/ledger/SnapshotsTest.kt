@@ -34,4 +34,15 @@ class SnapshotsTest {
         assertEquals(dec, snapshot.month)
         assertEquals(42_90_000L, snapshot.netWorth)
     }
+
+    @Test fun `recording a month again replaces its Snapshot`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(dec, mapOf(gold to 6_00_000))
+        today = LocalDate.of(2026, 12, 28)
+        ledger.record(dec, mapOf(gold to 6_12_000))
+
+        val snapshot = ledger.snapshots.first().single()
+        assertEquals(6_12_000L, snapshot.netWorth)
+        assertEquals(LocalDate.of(2026, 12, 28), snapshot.recordedOn)
+    }
 }
