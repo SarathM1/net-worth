@@ -35,6 +35,9 @@ interface SheetGateway {
     /** Replaces every app-managed tab with [tabs], in this order, in one go. */
     suspend fun write(sheetId: String, tabs: List<Tab>)
 
+    /** The newest Sheet this app created in the owner's Drive that isn't in the bin, if any. */
+    suspend fun find(): String?
+
     /** Every tab's rows as stored: [Cell.Text], [Cell.Raw] or [Cell.Empty]. */
     suspend fun read(sheetId: String): Map<String, List<List<Cell>>>
 }

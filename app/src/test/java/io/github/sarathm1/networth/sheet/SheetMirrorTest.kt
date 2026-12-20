@@ -187,6 +187,34 @@ class SheetMirrorTest {
         assertEquals(listOf("dev-2", "Vivo X300 FE", "3"), listOf(meta["editorDevice"], meta["editorName"], meta["revision"]))
         assertEquals(MirrorStatus.Saved(now), other.status.first())
     }
+
+    @Test fun `a Sheet the app didn't write is turned away and nothing on the phone changes`() = runTest {
+        household()
+        val before = ledger.export.first()
+        val budget = sheet.add("Budget 2026", mapOf("Sheet1" to listOf(listOf(Cell.Text("Rent"), Cell.Rupees(30_000)))))
+
+        val refused = runCatching { mirror.restore(budget) }.exceptionOrNull()
+
+        assertEquals("This isn’t a NetWorth Sheet: it has no Meta tab", refused?.message)
+        assertEquals(before, ledger.export.first())
+        assertEquals(MirrorStatus.NotConnected, mirror.status.first())
+    }
+
+    @Test fun `an empty phone that connects restores the newest Sheet not in the bin`() = runTest {
+        household()
+        mirror.connect()
+        val kept = sheet.only
+        sheet.trashed += runBlocking { sheet.create("NetWorth") }
+        val pushed = ledger.export.first()
+
+        val phone = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2027, 1, 3) }
+        val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "other.preferences_pb") })
+        SheetMirror(phone, sheet, store, { Device("dev-2", "Vivo X300 FE") }, "NetWorth").connect()
+
+        assertEquals(pushed, phone.export.first())
+        assertEquals(kept, store.current().sheetId)
+        assertEquals("no new Sheet", 2, sheet.count)
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -196,7 +224,17 @@ class FakeSheet : SheetGateway {
     fun title(id: String) = files.getValue(id).first
     fun tabs(id: String) = files.getValue(id).second
 
-    override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap() }
+    private val ours = mutableListOf<String>()
+    val trashed = mutableSetOf<String>()
+    val count get() = files.size
+
+    override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap(); ours += it }
+
+    override suspend fun find(): String? = ours.lastOrNull { it !in trashed }
+
+    /** A Sheet someone else made, which the owner could pick. */
+    fun add(title: String, rows: Map<String, List<List<Cell>>>): String =
+        "sheet-${files.size + 1}".also { files[it] = title to rows.mapValues { (name, r) -> Tab(name, r) } }
     var offline = false
     var signedOut = false
     var writes = 0L

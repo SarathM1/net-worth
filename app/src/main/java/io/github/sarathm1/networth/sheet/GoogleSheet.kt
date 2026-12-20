@@ -2,6 +2,7 @@ package io.github.sarathm1.networth.sheet
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 
 private const val SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 
@@ -20,6 +21,12 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         val id = created.getString("spreadsheetId")
         google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$id?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
         return id
+    }
+
+    override suspend fun find(): String? {
+        val q = "appProperties has { key='networth' and value='$tag' } and trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet'"
+        val url = "https://www.googleapis.com/drive/v3/files?q=${URLEncoder.encode(q, "UTF-8")}&orderBy=createdTime%20desc&pageSize=1&fields=files(id)"
+        return JSONObject(google.call("GET", url)).optJSONArray("files").objects().firstOrNull()?.getString("id")
     }
 
     override suspend fun write(sheetId: String, tabs: List<Tab>) {
