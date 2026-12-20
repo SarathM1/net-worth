@@ -63,6 +63,12 @@ internal interface LedgerDao {
     @Insert suspend fun insert(row: AccountRow)
 
     @Insert suspend fun insertOwners(rows: List<OwnershipRow>)
+
+    @Query("UPDATE account SET name = :name, typeId = :typeId, note = :note WHERE id = :id")
+    suspend fun updateAccount(id: String, name: String, typeId: String, note: String)
+
+    @Query("DELETE FROM ownership WHERE accountId = :accountId")
+    suspend fun deleteOwners(accountId: String)
 }
 
 @Database(entities = [MemberRow::class, AccountRow::class, OwnershipRow::class], version = 1)

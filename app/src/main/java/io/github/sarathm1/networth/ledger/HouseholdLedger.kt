@@ -62,9 +62,18 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     suspend fun addAccount(draft: AccountDraft): String = db.withTransaction {
         val id = newId()
         dao.insert(AccountRow(id, draft.name, draft.typeId, draft.note, dao.nextAccountPosition()))
-        dao.insertOwners(draft.shares.map { (memberId, percent) -> OwnershipRow(id, memberId, percent) })
+        dao.insertOwners(draft.ownersOf(id))
         id
     }
+
+    suspend fun editAccount(id: String, draft: AccountDraft) = db.withTransaction {
+        dao.updateAccount(id, draft.name, draft.typeId, draft.note)
+        dao.deleteOwners(id)
+        dao.insertOwners(draft.ownersOf(id))
+    }
+
+    private fun AccountDraft.ownersOf(accountId: String) =
+        shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
 
     companion object {
         fun inMemory(context: Context) =

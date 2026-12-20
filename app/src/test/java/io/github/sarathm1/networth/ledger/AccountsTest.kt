@@ -26,4 +26,19 @@ class AccountsTest {
         assertEquals(mapOf(arun.id to 100), account.shares)
         assertEquals("ending 4521", account.note)
     }
+
+    @Test fun `editing an Account changes its details, including who owns it`() = runTest {
+        val arun = ledger.addMember("Arun")
+        val meera = ledger.addMember("Meera")
+        val id = ledger.addAccount(AccountDraft("Deposit", "savings", ownedBy(arun)))
+
+        ledger.editAccount(id, AccountDraft("HDFC deposit", "fd", ownedBy(meera), note = "matures 2028"))
+
+        val account = accounts().single()
+        assertEquals(id, account.id)
+        assertEquals("HDFC deposit", account.name)
+        assertEquals("Fixed Deposit", account.type.name)
+        assertEquals(mapOf(meera.id to 100), account.shares)
+        assertEquals("matures 2028", account.note)
+    }
 }
