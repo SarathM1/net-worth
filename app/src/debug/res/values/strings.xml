@@ -1,0 +1,4 @@
+<resources>
+    <!-- Debug builds install beside the release build (applicationIdSuffix ".debug"). -->
+    <string name="app_name">NetWorth (debug)</string>
+</resources>
