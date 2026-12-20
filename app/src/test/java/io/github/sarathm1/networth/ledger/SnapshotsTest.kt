@@ -57,4 +57,22 @@ class SnapshotsTest {
         assertEquals(mapOf(gold to 5_90_000L), update.values)
         assertEquals("looking at a month doesn't record it", listOf(sep, dec), ledger.snapshots.first().map { it.month })
     }
+
+    @Test fun `a recorded month opens with its own values`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(nov, mapOf(gold to 6_00_000))
+        ledger.record(dec, mapOf(gold to 6_12_000))
+
+        val update = ledger.monthUpdate(nov).first()
+        assertEquals(LocalDate.of(2026, 12, 20), update.recordedOn)
+        assertEquals(null, update.prefilledFrom)
+        assertEquals(mapOf(gold to 6_00_000L), update.values)
+    }
+
+    @Test fun `the very first month opens with every Account still to be filled in`() = runTest {
+        account("Gold", "gold")
+        val update = ledger.monthUpdate(dec).first()
+        assertEquals(emptyMap<String, Long>(), update.values)
+        assertEquals(listOf("Gold"), update.accounts.map { it.name })
+    }
 }

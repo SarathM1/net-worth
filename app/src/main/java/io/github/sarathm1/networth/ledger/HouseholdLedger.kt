@@ -83,7 +83,8 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     }
 
     /** What the monthly update starts from for [month]. */
-    fun monthUpdate(month: YearMonth): Flow<MonthUpdate> = snapshots.map { monthUpdate(month, it) }
+    fun monthUpdate(month: YearMonth): Flow<MonthUpdate> =
+        combine(accounts, snapshots) { accounts, snapshots -> monthUpdate(month, accounts, snapshots) }
 
     /** Records [month] with a value in whole rupees for each Account, replacing any earlier Snapshot of it. */
     suspend fun record(month: YearMonth, values: Map<String, Long>) = db.withTransaction {
