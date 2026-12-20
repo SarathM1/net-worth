@@ -270,6 +270,33 @@ class SheetMirrorTest {
         vivo.ledger.addMember("Appa")
         assertEquals(PushResult.Stopped, vivo.mirror.push())
     }
+
+    @Test fun `a Sheet in Drive's trash stops pushes until it's restored from the trash`() = runTest {
+        household()
+        mirror.connect()
+        sheet.trashed += sheet.only
+        ledger.addMember("Amma")
+
+        assertEquals(PushResult.Stopped, mirror.push())
+        assertEquals(MirrorStatus.Trashed, mirror.status.first())
+
+        assertEquals(PushResult.Done, mirror.restoreFromTrash())
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+        assertEquals(4, tab("Members").rows.size)
+    }
+
+    @Test fun `a trashed Sheet can be left behind for a new one`() = runTest {
+        household()
+        mirror.connect()
+        val old = sheet.only
+        sheet.trashed += old
+
+        assertEquals(PushResult.Done, mirror.startNewSheet())
+
+        val new = sheet.find()!!
+        assertEquals(listOf("Arun", "Meera"), sheet.tabs(new).getValue("Members").rows.drop(1).map { (it[1] as Cell.Text).text })
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -298,6 +325,8 @@ class FakeSheet : SheetGateway {
             else -> SheetCheck.Found(tabs(sheetId)["Meta"]?.rows.orEmpty().drop(1).associate { (it[0] as Cell.Text).text to (it[1] as Cell.Text).text })
         }
     }
+
+    override suspend fun untrash(sheetId: String) { trashed -= sheetId }
 
     override suspend fun claim(sheetId: String) { if (sheetId !in ours) ours += sheetId }
 

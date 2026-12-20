@@ -37,6 +37,10 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         return SheetCheck.Found(rows.filter { it.length() >= 2 }.associate { it.getString(0) to it.getString(1) })
     }
 
+    override suspend fun untrash(sheetId: String) {
+        google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("trashed", false))
+    }
+
     override suspend fun claim(sheetId: String) {
         google.call("PATCH", "https://www.googleapis.com/drive/v3/files/$sheetId?fields=id", JSONObject().put("appProperties", JSONObject().put("networth", tag)))
     }

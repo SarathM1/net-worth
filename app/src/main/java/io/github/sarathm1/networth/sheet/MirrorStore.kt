@@ -27,6 +27,8 @@ data class MirrorState(
     /** Set when another phone has pushed since this one did: its name and when it pushed. */
     val takenOverBy: String? = null,
     val takenOverAt: Instant? = null,
+    /** The Sheet was found in Drive's trash. */
+    val trashed: Boolean = false,
 )
 
 /** Kept on this phone only, in DataStore (ADR 0001). */
@@ -39,7 +41,7 @@ class MirrorStore(private val store: DataStore<Preferences>) {
 
     private fun read(it: Preferences) = MirrorState(
         it[SHEET], it[EMAIL], it[REVISION] ?: 0, it[PUSHED_AT]?.let(Instant::ofEpochMilli), it[HASH], it[SIGN_IN] == 1,
-        it[TAKEN_BY], it[TAKEN_AT]?.let(Instant::ofEpochMilli),
+        it[TAKEN_BY], it[TAKEN_AT]?.let(Instant::ofEpochMilli), it[TRASHED] == 1,
     )
 
     suspend fun current() = state.first()
@@ -57,6 +59,7 @@ class MirrorStore(private val store: DataStore<Preferences>) {
             prefs.set(SHEET, new.sheetId); prefs.set(EMAIL, new.email); prefs[REVISION] = new.revision
             prefs.set(PUSHED_AT, new.pushedAt?.toEpochMilli()); prefs.set(HASH, new.pushedHash); prefs[SIGN_IN] = if (new.signInNeeded) 1 else 0
             prefs.set(TAKEN_BY, new.takenOverBy); prefs.set(TAKEN_AT, new.takenOverAt?.toEpochMilli())
+            prefs[TRASHED] = if (new.trashed) 1 else 0
         }
     }
 
@@ -74,5 +77,6 @@ class MirrorStore(private val store: DataStore<Preferences>) {
         val DEVICE = stringPreferencesKey("device_id")
         val TAKEN_BY = stringPreferencesKey("taken_over_by")
         val TAKEN_AT = longPreferencesKey("taken_over_at")
+        val TRASHED = intPreferencesKey("trashed")
     }
 }

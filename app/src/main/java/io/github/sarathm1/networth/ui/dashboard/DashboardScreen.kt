@@ -196,6 +196,7 @@ fun statusLine(status: MirrorStatus): String = when (status) {
     MirrorStatus.Behind -> "Not in Sheet yet · will retry when online"
     MirrorStatus.SignInNeeded -> "Not saving to Sheet · sign in needed"
     is MirrorStatus.TakenOver -> "Not saving to Sheet · another phone took over"
+    MirrorStatus.Trashed -> "Not saving to Sheet · it’s in Drive’s trash"
 }
 
 private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)

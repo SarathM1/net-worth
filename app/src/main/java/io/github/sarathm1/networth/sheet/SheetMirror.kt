@@ -25,6 +25,8 @@ sealed interface MirrorStatus {
     data object SignInNeeded : MirrorStatus
     /** Another phone pushed since this one did, so this one has stopped (ADR 0001). */
     data class TakenOver(val by: String, val at: Instant?) : MirrorStatus
+    /** The Sheet is in Drive's trash: restore it from there, or start a new one. */
+    data object Trashed : MirrorStatus
 }
 
 /** [Stopped]: the owner has to choose before anything more is pushed. */
@@ -57,9 +59,27 @@ class SheetMirror(
         if (household.members.isEmpty() && household.accounts.isEmpty() && household.stored.isEmpty()) {
             sheet.find()?.let { restore(it, email); return }
         }
+        store.update { it.copy(email = email) }
+        startNewSheet()
+    }
+
+    /** Makes a fresh Sheet for the Household and fills it, leaving any old one where it is. */
+    suspend fun startNewSheet(): PushResult {
         val id = sheet.create(title)
-        store.update { it.copy(sheetId = id, email = email, revision = 0, pushedAt = null, pushedHash = null) }
-        push()
+        store.update { it.copy(sheetId = id, revision = 0, pushedAt = null, pushedHash = null, trashed = false, takenOverBy = null, takenOverAt = null) }
+        return push()
+    }
+
+    /** Takes the Sheet out of Drive's trash and catches it up. */
+    suspend fun restoreFromTrash(): PushResult {
+        val id = store.current().sheetId ?: return PushResult.Done
+        try {
+            sheet.untrash(id)
+        } catch (e: IOException) {
+            return PushResult.TryAgain
+        }
+        store.update { it.copy(trashed = false) }
+        return push()
     }
 
     /**
@@ -82,6 +102,7 @@ class SheetMirror(
         when {
             state.sheetId == null -> MirrorStatus.NotConnected
             state.takenOverBy != null -> MirrorStatus.TakenOver(state.takenOverBy, state.takenOverAt)
+            state.trashed -> MirrorStatus.Trashed
             state.signInNeeded -> MirrorStatus.SignInNeeded
             state.pushedHash == household.hashCode() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt)
             else -> MirrorStatus.Behind
@@ -106,7 +127,11 @@ class SheetMirror(
                     store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
                     return PushResult.Stopped
                 }
-                else -> {}
+                SheetCheck.Trashed -> {
+                    store.update { it.copy(trashed = true) }
+                    return PushResult.Stopped
+                }
+                SheetCheck.Missing -> {}
             }
         } catch (e: SignInNeeded) {
             store.update { it.copy(signInNeeded = true) }
@@ -126,7 +151,7 @@ class SheetMirror(
         } catch (e: IOException) {
             return PushResult.TryAgain
         }
-        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false, takenOverBy = null, takenOverAt = null) }
+        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
         return PushResult.Done
     }
 }
