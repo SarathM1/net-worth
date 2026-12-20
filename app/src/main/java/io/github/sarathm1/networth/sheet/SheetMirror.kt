@@ -46,6 +46,12 @@ class SheetMirror(
         push()
     }
 
+    /** Replaces everything on this phone with the Household in Sheet [sheetId], which becomes this phone's Sheet. */
+    suspend fun restore(sheetId: String, email: String? = null) {
+        ledger.replaceAll(readHousehold(sheet.read(sheetId)))
+        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, pushedAt = null, pushedHash = null, signInNeeded = false) }
+    }
+
     val status: Flow<MirrorStatus> = combine(store.state, ledger.export) { state, household ->
         when {
             state.sheetId == null -> MirrorStatus.NotConnected

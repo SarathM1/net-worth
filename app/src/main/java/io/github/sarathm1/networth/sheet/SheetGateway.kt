@@ -2,6 +2,7 @@ package io.github.sarathm1.networth.sheet
 
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /** One cell, as a real value: the Sheet stores numbers and dates, and only formats them as text. */
 sealed interface Cell {
@@ -14,7 +15,14 @@ sealed interface Cell {
     data class Month(val month: YearMonth) : Cell
     data class Date(val date: LocalDate) : Cell
     data class Percent(val percent: Int) : Cell
+    /** A number as the Sheet gives it back: dates are serial days and percentages are fractions. */
+    data class Raw(val number: Double) : Cell
 }
+
+/** Sheets counts days from 30 December 1899. */
+private val EPOCH = LocalDate.of(1899, 12, 30)
+internal fun serial(date: LocalDate): Long = ChronoUnit.DAYS.between(EPOCH, date)
+internal fun fromSerial(days: Double): LocalDate = EPOCH.plusDays(days.toLong())
 
 /** One tab, rewritten in full on every push. */
 data class Tab(val name: String, val rows: List<List<Cell>>, val frozenRows: Int = 1, val frozenColumns: Int = 0, val hidden: Boolean = false)
@@ -26,6 +34,9 @@ interface SheetGateway {
 
     /** Replaces every app-managed tab with [tabs], in this order, in one go. */
     suspend fun write(sheetId: String, tabs: List<Tab>)
+
+    /** Every tab's rows as stored: [Cell.Text], [Cell.Raw] or [Cell.Empty]. */
+    suspend fun read(sheetId: String): Map<String, List<List<Cell>>>
 }
 
 /** Google wants the owner to sign in again before the app may reach the Sheet. */

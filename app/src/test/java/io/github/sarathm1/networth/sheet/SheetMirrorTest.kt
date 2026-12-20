@@ -156,6 +156,22 @@ class SheetMirrorTest {
         mirror.push()
         assertEquals(MirrorStatus.Saved(now), mirror.status.first())
     }
+
+    @Test fun `an empty phone restores exactly what another phone pushed`() = runTest {
+        val ids = household()
+        val owing = ledger.addAccountType("Owed to family", Side.Liability)
+        val uncle = ledger.addAccount(AccountDraft("Uncle", owing, mapOf(ids.arun to 34, ids.meera to 66), note = "no interest"), dec)
+        ledger.record(dec, mapOf(ids.flat to 82_00_000, ids.loan to 39_00_000, ids.gold to 5_10_000, uncle to 1_00_000))
+        ledger.archiveAccount(ids.gold, dec)
+        mirror.connect()
+        val pushed = ledger.export.first()
+
+        val phone = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2027, 1, 3) }
+        val other = SheetMirror(phone, sheet, MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "other.preferences_pb") }), { Device("dev-2", "Vivo X300 FE") }, "NetWorth")
+        other.restore(sheet.only)
+
+        assertEquals(pushed, phone.export.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -175,5 +191,18 @@ class FakeSheet : SheetGateway {
         if (offline) throw java.io.IOException("offline")
         files[sheetId] = title(sheetId) to tabs.associateBy { it.name }
         writes++
+    }
+
+    /** Hands cells back the way Google stores them: plain numbers, dates as serial days, percentages as fractions. */
+    override suspend fun read(sheetId: String): Map<String, List<List<Cell>>> =
+        tabs(sheetId).mapValues { (_, tab) -> tab.rows.map { row -> row.map(::stored) } }
+
+    private fun stored(cell: Cell): Cell = when (cell) {
+        is Cell.Number -> Cell.Raw(cell.number.toDouble())
+        is Cell.Rupees -> Cell.Raw(cell.rupees.toDouble())
+        is Cell.Month -> Cell.Raw(serial(cell.month.atDay(1)).toDouble())
+        is Cell.Date -> Cell.Raw(serial(cell.date).toDouble())
+        is Cell.Percent -> Cell.Raw(cell.percent / 100.0)
+        else -> cell
     }
 }

@@ -177,6 +177,27 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         dao.placeAccount(neighbour.id, rows[from].position)
     }
 
+    /**
+     * Replaces everything on this phone with [backup], as a restore from the Sheet does. It all goes
+     * in or none of it does: a backup that breaks the Household's rules throws [RuleBroken].
+     */
+    suspend fun replaceAll(backup: HouseholdBackup) = db.withTransaction {
+        dao.deleteAllValues(); dao.deleteAllSnapshots(); dao.deleteAllOwners(); dao.deleteAllAccounts(); dao.deleteAllAccountTypes(); dao.deleteAllMembers()
+        backup.members.forEachIndexed { i, m -> dao.insert(MemberRow(m.id, cleanName(m.name), i)) }
+        val builtIn = BUILT_IN_TYPES.map { it.id }.toSet()
+        backup.types.filter { it.id !in builtIn }.forEachIndexed { i, t -> dao.insert(AccountTypeRow(t.id, cleanName(t.name), t.side, i)) }
+        val known = builtIn + backup.types.map { it.id }
+        backup.accounts.forEachIndexed { i, a ->
+            if (a.type.id !in known) throw RuleBroken("${a.name} has an unknown Account Type")
+            dao.insert(AccountRow(a.id, cleanName(a.name), a.type.id, a.note, i, a.addedIn, a.archivedFrom))
+            dao.insertOwners(AccountDraft(a.name, a.type.id, a.shares).ownersOf(a.id))
+        }
+        backup.stored.forEach { month ->
+            dao.insert(SnapshotRow(month.month, month.recordedOn))
+            dao.insertValues(month.values.map { (accountId, rupees) -> SnapshotValueRow(month.month, accountId, rupees) })
+        }
+    }
+
     private fun AccountDraft.ownersOf(accountId: String): List<OwnershipRow> {
         if (shares.values.sum() != 100 || shares.values.any { it <= 0 }) throw RuleBroken("Ownership Shares must add up to 100%")
         return shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }

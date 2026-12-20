@@ -144,6 +144,13 @@ internal interface LedgerDao {
 
     @Query("DELETE FROM ownership WHERE accountId = :accountId")
     suspend fun deleteOwners(accountId: String)
+
+    @Query("DELETE FROM snapshot_value") suspend fun deleteAllValues()
+    @Query("DELETE FROM snapshot") suspend fun deleteAllSnapshots()
+    @Query("DELETE FROM ownership") suspend fun deleteAllOwners()
+    @Query("DELETE FROM account") suspend fun deleteAllAccounts()
+    @Query("DELETE FROM account_type") suspend fun deleteAllAccountTypes()
+    @Query("DELETE FROM member") suspend fun deleteAllMembers()
 }
 
 @Database(
