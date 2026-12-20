@@ -45,4 +45,16 @@ class SnapshotsTest {
         assertEquals(6_12_000L, snapshot.netWorth)
         assertEquals(LocalDate.of(2026, 12, 28), snapshot.recordedOn)
     }
+
+    @Test fun `an empty month is pre-filled from the nearest earlier recorded month`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(sep, mapOf(gold to 5_90_000))
+        ledger.record(dec, mapOf(gold to 6_12_000))
+
+        val update = ledger.monthUpdate(nov).first()
+        assertEquals(sep, update.prefilledFrom)
+        assertEquals(null, update.recordedOn)
+        assertEquals(mapOf(gold to 5_90_000L), update.values)
+        assertEquals("looking at a month doesn't record it", listOf(sep, dec), ledger.snapshots.first().map { it.month })
+    }
 }
