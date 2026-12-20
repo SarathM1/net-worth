@@ -218,9 +218,9 @@ private fun signed(rupees: Long) = (if (rupees > 0) "+" else "") + formatRupees(
 private fun Empty(state: DashboardState, modifier: Modifier) =
     Column(modifier.fillMaxWidth().padding(horizontal = PageMargin), verticalArrangement = Arrangement.Center) {
         Text("NOTHING RECORDED YET", style = LedgerType.caps())
-        Text("Your first month", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
+        Text(if (state.hasAccounts) "Your first month" else "No Accounts yet", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
         Note(
-            if (state.members.isEmpty()) "Open the update to add your Accounts and their values for ${fullMonthName(state.thisMonth)}."
+            if (!state.hasAccounts) "Open the update to add your Accounts and their values for ${fullMonthName(state.thisMonth)}."
             else "Record ${fullMonthName(state.thisMonth)} to see the Household's net worth here.",
             Modifier.padding(top = 10.dp),
         )

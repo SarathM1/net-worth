@@ -338,6 +338,31 @@ class SheetMirrorTest {
         assertEquals(MirrorStatus.TakenOver("Vivo X300 FE", now), mirror.status.first())
         assertEquals(PushResult.Stopped, mirror.push())
     }
+
+    @Test fun `a found Sheet is summed up before anything is restored`() = runTest {
+        val ids = household()
+        ledger.archiveAccount(ids.gold, dec)
+        mirror.connect()
+
+        val vivo = phone("Vivo X300 FE")
+        val found = vivo.mirror.findSheet()!!
+
+        assertEquals(SheetSummary(found, "NetWorth", "Pixel 9", now, members = 2, accounts = 2, months = 2), vivo.mirror.preview(found))
+        assertEquals(emptyList<Any>(), vivo.ledger.members.first())
+    }
+
+    @Test fun `renaming the phone puts the new name in Meta without waiting for a save`() = runTest {
+        household()
+        val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "named.preferences_pb") })
+        val named = SheetMirror(ledger, sheet, store, { Device("dev-1", store.deviceName.first() ?: "Pixel 9") }, "NetWorth", clock = { now })
+        named.connect()
+
+        named.renameDevice("Arun’s Pixel")
+        assertEquals(MirrorStatus.Behind, named.status.first())
+        named.push()
+
+        assertEquals(Cell.Text("Arun’s Pixel"), tab("Meta").rows.first { it[0] == Cell.Text("editorName") }[1])
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */

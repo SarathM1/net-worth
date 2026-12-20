@@ -27,6 +27,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 
 /** Holds what the whole app shares: one ledger, one lock, the security settings and the Sheet mirror. */
@@ -50,6 +54,15 @@ class NetWorthApp : Application() {
     }
     val mirrorState get() = mirrorStore.state
 
+    private val setupStore by lazy { PreferenceDataStoreFactory.create { preferencesDataStoreFile("setup") } }
+
+    /** Whether first-run setup has finished on this phone; null until read. */
+    val setupDone: StateFlow<Boolean?> by lazy {
+        setupStore.data.map { it[SETUP_DONE] == true }.catch { emit(false) }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
+
+    suspend fun finishSetup() { setupStore.edit { it[SETUP_DONE] = true } }
+
     override fun onCreate() {
         super.onCreate()
         // Whenever the Sheet falls behind, queue a push; WorkManager waits for a network and retries.
@@ -63,5 +76,7 @@ class NetWorthApp : Application() {
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 }
+
+private val SETUP_DONE = booleanPreferencesKey("done")
 
 val Context.networthApp get() = applicationContext as NetWorthApp

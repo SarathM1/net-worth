@@ -24,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import io.github.sarathm1.networth.ui.components.SectionHeading
 import io.github.sarathm1.networth.ui.household.countOf
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PRIVACY = "https://sarathm1.github.io/net-worth/privacy.html"
@@ -117,10 +119,11 @@ private fun Context.version(): String {
 @Composable
 private fun DeviceName() {
     val app = LocalContext.current.networthApp
-    val scope = rememberCoroutineScope()
     val saved by app.mirrorStore.deviceName.collectAsStateWithLifecycle(null)
     var typed by remember { mutableStateOf<String?>(null) }
-    LedgerField("Device name", typed ?: saved ?: app.deviceName(), { typed = it; scope.launch { app.mirrorStore.nameDevice(it) } })
+    // Saved once typing pauses, so the Sheet isn't rewritten for every letter.
+    LaunchedEffect(typed) { typed?.let { delay(1_500); app.mirror.renameDevice(it) } }
+    LedgerField("Device name", typed ?: saved ?: app.deviceName(), { typed = it })
     Note("Shown in the Sheet as the phone that last saved.", Modifier.padding(top = 6.dp))
 }
 

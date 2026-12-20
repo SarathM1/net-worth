@@ -132,7 +132,7 @@ fun Note(text: String, modifier: Modifier = Modifier) =
 
 /** Underlined text field with a small-caps label. */
 @Composable
-fun LedgerField(label: String, value: String, onChange: (String) -> Unit, hint: String = "") {
+fun LedgerField(label: String, value: String, onChange: (String) -> Unit, hint: String = "", modifier: Modifier = Modifier) {
     val p = LocalLedgerColors.current
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         BasicTextField(
@@ -140,7 +140,7 @@ fun LedgerField(label: String, value: String, onChange: (String) -> Unit, hint: 
             textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal, color = p.ink),
             cursorBrush = SolidColor(p.ink),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
             decorationBox = { field ->
                 Column {
                     Text(label.uppercase(), style = LedgerType.caps())
