@@ -53,4 +53,18 @@ class DashboardTest {
         assertEquals(setOf(5_00_000L, 5_00_001L), shares.values.toSet())
         assertEquals(dashboard()!!.netWorth, shares.values.sum())
     }
+
+    @Test fun `a Member's page counts Joint Accounts at their share`() = runTest {
+        val flat = account("Flat", "property", mapOf(arun to 60, meera to 40))
+        val loan = account("Home loan", "home-loan", mapOf(arun to 50, meera to 50))
+        val gold = account("Gold", "gold", mapOf(meera to 100))
+        ledger.record(oct, mapOf(flat to 1_00_00_000, loan to 42_00_000, gold to 5_00_000))
+        ledger.record(dec, mapOf(flat to 1_00_00_000, loan to 40_00_000, gold to 5_00_000))
+
+        val page = dashboard(meera)!!
+        assertEquals(25_00_000L, page.netWorth)
+        assertEquals(45_00_000L, page.owned)
+        assertEquals(20_00_000L, page.owed)
+        assertEquals(MonthNetWorth(oct, 24_00_000), page.previous)
+    }
 }
