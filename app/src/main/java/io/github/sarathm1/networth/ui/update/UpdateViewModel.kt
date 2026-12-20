@@ -90,6 +90,7 @@ class UpdateViewModel(private val ledger: HouseholdLedger, private val saved: Sa
 
     fun archive(accountId: String, from: YearMonth) { viewModelScope.launch { ledger.archiveAccount(accountId, from) } }
     fun addAccount(draft: AccountDraft, from: YearMonth) { viewModelScope.launch { ledger.addAccount(draft, from) } }
+    fun addType(name: String, side: Side, onAdded: (String) -> Unit) { viewModelScope.launch { onAdded(ledger.addAccountType(name, side)) } }
     fun addMember(name: String) { viewModelScope.launch { ledger.addMember(name) } }
 
     private fun key(month: YearMonth, accountId: String) = "$month/$accountId"

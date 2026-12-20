@@ -30,6 +30,10 @@ internal data class AccountRow(
     val archivedFrom: YearMonth? = null,
 )
 
+/** A type the owner added; built-in ones are in code. */
+@Entity(tableName = "account_type")
+internal data class AccountTypeRow(@PrimaryKey val id: String, val name: String, val side: Side, val position: Int)
+
 /** One recorded month. Its values are in [SnapshotValueRow]; a month with no Snapshot has no rows at all. */
 @Entity(tableName = "snapshot")
 internal data class SnapshotRow(@PrimaryKey val month: YearMonth, val recordedOn: LocalDate)
@@ -90,6 +94,20 @@ internal interface LedgerDao {
     @Query("DELETE FROM member WHERE id = :id")
     suspend fun deleteMember(id: String)
 
+    @Query("SELECT * FROM account_type ORDER BY position")
+    fun accountTypes(): Flow<List<AccountTypeRow>>
+
+    @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM account_type")
+    suspend fun nextAccountTypePosition(): Int
+
+    @Insert suspend fun insert(row: AccountTypeRow)
+
+    @Query("UPDATE account_type SET name = :name, side = :side WHERE id = :id")
+    suspend fun updateAccountType(id: String, name: String, side: Side)
+
+    @Query("DELETE FROM account_type WHERE id = :id")
+    suspend fun deleteAccountType(id: String)
+
     @Transaction
     @Query("SELECT * FROM account ORDER BY position")
     fun accounts(): Flow<List<AccountWithOwners>>
@@ -129,7 +147,7 @@ internal interface LedgerDao {
 }
 
 @Database(
-    entities = [MemberRow::class, AccountRow::class, OwnershipRow::class, SnapshotRow::class, SnapshotValueRow::class],
+    entities = [MemberRow::class, AccountTypeRow::class, AccountRow::class, OwnershipRow::class, SnapshotRow::class, SnapshotValueRow::class],
     version = 1,
 )
 @TypeConverters(DateConverters::class)

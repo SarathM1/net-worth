@@ -54,4 +54,15 @@ class AccountsTest {
         ledger.moveAccount(gold, Direction.Up)
         assertEquals(listOf("Gold", "Savings"), accounts().filter { it.type.side == Side.Asset }.map { it.name })
     }
+
+    @Test fun `moving an Account skips over archived ones`() = runTest {
+        val owner = ownedBy(ledger.addMember("Arun"))
+        ledger.addAccount(AccountDraft("Savings", "savings", owner))
+        val rd = ledger.addAccount(AccountDraft("Old RD", "rd", owner))
+        val gold = ledger.addAccount(AccountDraft("Gold", "gold", owner))
+        ledger.archiveAccount(rd, from = ledger.thisMonth)
+
+        ledger.moveAccount(gold, Direction.Up)
+        assertEquals(listOf("Gold", "Savings"), accounts().filter { it.archivedFrom == null }.map { it.name })
+    }
 }

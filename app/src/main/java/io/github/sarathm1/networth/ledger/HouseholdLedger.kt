@@ -6,7 +6,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.YearMonth
@@ -52,8 +51,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Members, in the owner's order. */
     val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
 
-    /** Every type an Account can have. */
-    val accountTypes: Flow<List<AccountType>> = flowOf(BUILT_IN_TYPES)
+    /** Every type an Account can have: the built-in ones, then the owner's own. */
+    val accountTypes: Flow<List<AccountType>> =
+        dao.accountTypes().map { rows -> BUILT_IN_TYPES + rows.map { AccountType(it.id, it.name, it.side, builtIn = false) } }
 
     /** Accounts, in the owner's order. */
     val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
@@ -96,7 +96,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
             // Values from an archived Account's later months stay stored, so restoring it brings them back.
             val present = accounts.filter { it.isIn(row.month) }.map { it.id }.toSet()
             val values = valueRows.filter { it.accountId in present }.associate { it.accountId to it.rupees }
-            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values))
+            Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values), memberNetWorth(accounts, values))
         }
     }
 
@@ -116,6 +116,26 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         dao.deleteSnapshot(month)
         dao.insert(SnapshotRow(month, today()))
         dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })
+    }
+
+    /** Adds the owner's own Account Type and returns its ID. */
+    suspend fun addAccountType(name: String, side: Side): String = db.withTransaction {
+        newId().also { dao.insert(AccountTypeRow(it, cleanName(name), side, dao.nextAccountTypePosition())) }
+    }
+
+    /** Renames a custom type, or switches its side while no Account uses it. */
+    suspend fun editAccountType(id: String, name: String, side: Side) = db.withTransaction {
+        if (accountTypes.first().first { it.id == id }.side != side) requireUnused(id)
+        dao.updateAccountType(id, cleanName(name), side)
+    }
+
+    /** Deletes a custom type no Account uses; otherwise throws [RuleBroken]. */
+    suspend fun deleteAccountType(id: String) = db.withTransaction { requireUnused(id); dao.deleteAccountType(id) }
+
+    /** Archived Accounts count as using their type: earlier Snapshots still need it. */
+    private suspend fun requireUnused(typeId: String) {
+        val users = accounts.first().filter { it.type.id == typeId }
+        if (users.isNotEmpty()) throw RuleBroken("${users.first().type.name} is used by ${users.size} Account${if (users.size == 1) "" else "s"}")
     }
 
     /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
@@ -138,18 +158,20 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Makes an archived Account active again, in every month since it was archived. */
     suspend fun restoreAccount(id: String) = dao.archiveAccount(id, from = null)
 
-    /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
+    /** Swaps an Account with its neighbour in the same list: Assets, Liabilities and archived Accounts are separate. */
     suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
-        val sideOf = accounts.first().associate { it.id to it.type.side }
-        val rows = dao.accounts().first().map { it.account }.filter { sideOf[it.id] == sideOf[id] }
+        val listOf = accounts.first().associate { it.id to (it.type.side to (it.archivedFrom != null)) }
+        val rows = dao.accounts().first().map { it.account }.filter { listOf[it.id] == listOf[id] }
         val from = rows.indexOfFirst { it.id == id }
         val neighbour = rows.getOrNull(from + direction.step) ?: return@withTransaction
         dao.placeAccount(id, neighbour.position)
         dao.placeAccount(neighbour.id, rows[from].position)
     }
 
-    private fun AccountDraft.ownersOf(accountId: String) =
-        shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
+    private fun AccountDraft.ownersOf(accountId: String): List<OwnershipRow> {
+        if (shares.values.sum() != 100 || shares.values.any { it <= 0 }) throw RuleBroken("Ownership Shares must add up to 100%")
+        return shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
+    }
 
     fun close() = db.close()
 
