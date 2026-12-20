@@ -3,6 +3,15 @@ package io.github.sarathm1.networth.sheet
 import io.github.sarathm1.networth.ledger.HouseholdLedger
 import kotlinx.coroutines.flow.first
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val INDIA = ZoneId.of("Asia/Kolkata")
+private val PUSHED = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
+
+/** "20 Dec 2026, 1:30 pm" in India. */
+internal fun indianTime(at: Instant): String = PUSHED.format(at.atZone(INDIA)).replace("AM", "am").replace("PM", "pm")
 
 /** This install's identity in the Sheet's Meta tab. */
 data class Device(val id: String, val name: String)
@@ -30,7 +39,7 @@ class SheetMirror(
         val revision = state.revision + 1
         val at = clock()
         val meta = listOf("schemaVersion" to "1", "editorDevice" to device.id, "editorName" to device.name, "revision" to "$revision", "pushedAt" to at.toString())
-        sheet.write(id, sheetTabs(household, meta))
+        sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${device.name} · written by the app, edits are overwritten"))
         store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false) }
     }
 }

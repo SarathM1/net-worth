@@ -79,6 +79,35 @@ class SheetMirrorTest {
         assertEquals(listOf(Cell.Month(oct), Cell.Text(ids.flat), Cell.Text("Flat"), Cell.Rupees(80_00_000), Cell.Date(LocalDate.of(2026, 12, 20))), snapshots[1])
         assertEquals(7, snapshots.size)
     }
+
+    @Test fun `the people-facing tabs read newest first, with each Member's share`() = runTest {
+        household()
+        mirror.connect()
+
+        val overview = tab("Overview")
+        assertEquals(Cell.Text("NetWorth · updated 20 Dec 2026, 1:30 pm from Pixel 9 · written by the app, edits are overwritten"), overview.rows[0].single())
+        assertEquals(listOf("Month", "Net worth", "Change", "Assets", "Liabilities", "Arun", "Meera").map(Cell::Text), overview.rows[1])
+        assertEquals(
+            listOf(
+                listOf(Cell.Month(dec), Cell.Rupees(48_10_000), Cell.Rupees(3_10_000), Cell.Rupees(87_10_000), Cell.Rupees(39_00_000), Cell.Rupees(2_00_000), Cell.Rupees(46_10_000)),
+                listOf(Cell.Month(oct), Cell.Rupees(45_00_000), Cell.Empty, Cell.Rupees(85_00_000), Cell.Rupees(40_00_000), Cell.Rupees(0), Cell.Rupees(45_00_000)),
+            ),
+            overview.rows.drop(2),
+        )
+        assertEquals(2, overview.frozenRows)
+
+        val byAccount = tab("By Account")
+        assertEquals(listOf(Cell.Text("Account"), Cell.Text("Type"), Cell.Text("Owners"), Cell.Month(dec), Cell.Month(oct)), byAccount.rows[0])
+        assertEquals(
+            listOf(
+                listOf(Cell.Text("Gold"), Cell.Text("Gold"), Cell.Text("Meera"), Cell.Rupees(5_10_000), Cell.Rupees(5_00_000)),
+                listOf(Cell.Text("Flat"), Cell.Text("Property"), Cell.Text("Arun & Meera"), Cell.Rupees(82_00_000), Cell.Rupees(80_00_000)),
+                listOf(Cell.Text("Home loan"), Cell.Text("Home Loan"), Cell.Text("Arun"), Cell.Rupees(39_00_000), Cell.Rupees(40_00_000)),
+            ),
+            byAccount.rows.drop(1),
+        )
+        assertEquals(1, byAccount.frozenColumns)
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
