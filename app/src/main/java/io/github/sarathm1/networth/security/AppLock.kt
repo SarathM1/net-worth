@@ -1,5 +1,7 @@
 package io.github.sarathm1.networth.security
 
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import android.app.Activity
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -62,6 +64,25 @@ class AppLock {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { prompting = false; _locked.value = false }
                 override fun onAuthenticationError(code: Int, message: CharSequence) { prompting = false }
             })
+    }
+
+    /**
+     * Asks for the fingerprint or screen lock once, to show the owner what the lock will be like.
+     * True if they passed it, or if the phone has no screen lock to ask for.
+     */
+    suspend fun confirm(activity: Activity): Boolean {
+        if (!phoneHasScreenLock(activity)) return true
+        return suspendCancellableCoroutine { done ->
+            BiometricPrompt.Builder(activity)
+                .setTitle("Turn on the lock")
+                .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+                .setConfirmationRequired(false)
+                .build()
+                .authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { done.resume(true) }
+                    override fun onAuthenticationError(code: Int, message: CharSequence) { done.resume(false) }
+                })
+        }
     }
 
     companion object {

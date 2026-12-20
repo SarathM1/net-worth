@@ -27,6 +27,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sarathm1.networth.networthApp
 import io.github.sarathm1.networth.sheet.MirrorStatus
 import io.github.sarathm1.networth.ui.sheet.TakeoverScreen
+import io.github.sarathm1.networth.ui.setup.FirstRunScreen
+import io.github.sarathm1.networth.ui.setup.rememberGoogleSteps
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import io.github.sarathm1.networth.ui.components.Chevron
 import io.github.sarathm1.networth.ui.components.LedgerRow
@@ -67,7 +71,21 @@ fun AppShell() {
     val open: (Destination) -> Unit = { if (it != current) stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
+    val setupDone by app.setupDone.collectAsStateWithLifecycle()
+    val members by app.ledger.members.collectAsStateWithLifecycle(null)
     Column(Modifier.fillMaxSize().background(LocalLedgerColors.current.paper).statusBarsPadding().navigationBarsPadding()) {
+        val done = setupDone ?: return@Column
+        // First run: until setup finishes, unless this phone already holds a Household (from before setup existed).
+        if (!done && members?.isEmpty() != false) {
+            if (members == null) return@Column
+            val google = rememberGoogleSteps()
+            val scope = rememberCoroutineScope()
+            return@Column FirstRunScreen(
+                app.ledger, app.mirror, google, phoneName = app.deviceName(),
+                onDone = { scope.launch { app.finishSetup() } },
+                saveLock = { on -> app.security.value?.let { app.securityStore.save(it.copy(appLock = on)) } },
+            )
+        }
         if (takenOver != null && !looking) {
             return@Column TakeoverScreen(takenOver, onRestore = { app.mirror.restore(app.mirrorState.first().sheetId!!) }, onOverwrite = app.mirror::overwrite, onLook = { looking = true })
         }

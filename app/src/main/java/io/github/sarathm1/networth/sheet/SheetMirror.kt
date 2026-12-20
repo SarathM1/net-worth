@@ -111,6 +111,15 @@ class SheetMirror(
     /** Writes this phone's Household over whatever another phone saved; Sheets' version history keeps the old copy. */
     suspend fun overwrite(): PushResult = push(takeOver = true)
 
+    /** Names this phone; the Sheet falls behind until Meta shows the new name. Blank goes back to the phone's own name. */
+    suspend fun renameDevice(name: String) {
+        store.nameDevice(name)
+        store.update { it.copy(pushedHash = null) }
+    }
+
+    /** Remembers which Google account this phone uses, before any Sheet is chosen. */
+    suspend fun signedIn(email: String) = store.update { it.copy(email = email) }
+
     /** The newest Sheet the app made in the signed-in Drive, if any. */
     suspend fun findSheet(): String? = sheet.find()
 
