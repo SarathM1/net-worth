@@ -48,3 +48,13 @@ _Avoid_: Entry, record, update
 
 **Net worth**:
 Total Assets minus total Liabilities in a Snapshot, for one Member or for the whole Household.
+
+## Storage
+
+**Sheet**:
+The Google Sheet that mirrors all of the Household's data. The app writes it in full and restores from it; it is not edited by hand, and hand edits are overwritten on the next push.
+_Avoid_: Spreadsheet, backup, database
+
+**Editing device**:
+The one phone currently allowed to write to the Sheet, recorded in the Sheet by device ID and an editable device name. Restoring on another phone makes that phone the Editing device; the old one becomes stale and stops pushing.
+_Avoid_: Primary device, master device
