@@ -15,7 +15,7 @@ Repo: https://github.com/SarathM1/net-worth (public). Planning happens via `/way
 - `abiFilters` = `arm64-v8a` only
 - Edge-to-edge is mandatory (target ≥ 35): keep `enableEdgeToEdge()` and respect insets (`Scaffold` padding / `WindowInsets`).
 - Versions live in `gradle/libs.versions.toml`: AGP 9.5.3 (built-in Kotlin — do **not** add `org.jetbrains.kotlin.android`), Kotlin 2.5.0, Compose BOM 2026.12.00, Gradle 9.9.4.
-- `applicationId` is still `io.github.sarathm1.networth` — must be changed before any Play upload.
+- `applicationId` is `io.github.sarathm1.networth` (permanent); debug builds use the `.debug` suffix and their own Sheet. Release is sideloaded over ADB and signed with secrets from `pass` — see `docs/adr/0004-sideloaded-release-signed-via-pass.md`.
 
 ## Toolchain on this Mac (Apple Silicon, 24 GB, also runs LM Studio)
 - JDK: Android Studio's bundled JBR (`JAVA_HOME` set in `~/.zshrc`)
