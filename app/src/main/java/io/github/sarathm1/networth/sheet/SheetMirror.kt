@@ -46,10 +46,16 @@ class SheetMirror(
         push()
     }
 
-    /** Replaces everything on this phone with the Household in Sheet [sheetId], which becomes this phone's Sheet. */
-    suspend fun restore(sheetId: String, email: String? = null) {
-        ledger.replaceAll(readHousehold(sheet.read(sheetId)))
-        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, pushedAt = null, pushedHash = null, signInNeeded = false) }
+    /**
+     * Replaces everything on this phone with the Household in Sheet [sheetId], which becomes this
+     * phone's Sheet. The phone then signs the Sheet as its editing device, carrying on its revisions.
+     */
+    suspend fun restore(sheetId: String, email: String? = null): PushResult {
+        val tabs = sheet.read(sheetId)
+        ledger.replaceAll(readHousehold(tabs))
+        val revision = readMeta(tabs)["revision"]?.toLongOrNull() ?: 0
+        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false) }
+        return push()
     }
 
     val status: Flow<MirrorStatus> = combine(store.state, ledger.export) { state, household ->

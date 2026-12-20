@@ -172,6 +172,21 @@ class SheetMirrorTest {
 
         assertEquals(pushed, phone.export.first())
     }
+
+    @Test fun `restoring makes this phone the one that edits the Sheet`() = runTest {
+        household()
+        mirror.connect()
+        ledger.addMember("Amma")
+        mirror.push()
+
+        val phone = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2027, 1, 3) }
+        val other = SheetMirror(phone, sheet, MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "other.preferences_pb") }), { Device("dev-2", "Vivo X300 FE") }, "NetWorth", clock = { now })
+        other.restore(sheet.only)
+
+        val meta = tab("Meta").rows.drop(1).associate { (it[0] as Cell.Text).text to (it[1] as Cell.Text).text }
+        assertEquals(listOf("dev-2", "Vivo X300 FE", "3"), listOf(meta["editorDevice"], meta["editorName"], meta["revision"]))
+        assertEquals(MirrorStatus.Saved(now), other.status.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */

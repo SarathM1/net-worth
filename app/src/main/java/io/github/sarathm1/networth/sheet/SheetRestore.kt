@@ -19,7 +19,7 @@ class NotNetWorthSheet(message: String) : Exception(message)
  * beside IDs are for people and are ignored, and rows are read by their header, not position.
  */
 internal fun readHousehold(tabs: Map<String, List<List<Cell>>>): HouseholdBackup {
-    val meta = table(tabs, "Meta").associate { it.text("key") to it.text("value") }
+    val meta = readMeta(tabs)
     if (meta["schemaVersion"] == null) throw NotNetWorthSheet("This isn’t a NetWorth Sheet")
     if (meta["schemaVersion"] != "1") throw NotNetWorthSheet("This Sheet was written by a newer version of NetWorth")
 
@@ -41,6 +41,9 @@ internal fun readHousehold(tabs: Map<String, List<List<Cell>>>): HouseholdBackup
     }
     return HouseholdBackup(members, types, accounts, stored)
 }
+
+/** The hidden Meta tab's keys and values. */
+internal fun readMeta(tabs: Map<String, List<List<Cell>>>): Map<String, String> = table(tabs, "Meta").associate { it.text("key") to it.text("value") }
 
 /** A data row, read by column name. */
 private class Row(private val header: Map<String, Int>, private val cells: List<Cell>, private val tab: String) {
