@@ -23,6 +23,11 @@ Repo: https://github.com/SarathM1/net-worth (public). Planning happens via `/way
 - Gradle heap capped at 4 GB in `gradle.properties` to leave RAM for the local LLM; config cache + build cache on.
 - Emulator matching the phone: **`Vivo_X300_FE_API_37`** (1216×2640, 480 dpi, Android 17.2 Play image, 4 GB RAM, host GPU). RAM is 4 GB rather than the phone's 8 GB to spare the Mac.
 
+## Google Cloud / OAuth
+- Project `house-hunt` (External, **In production**, unverified — see `docs/adr/0003-oauth-in-production-unverified.md`). Only scope: `drive.file`.
+- Debug Android client matches package `io.github.sarathm1.networth` + this Mac's debug SHA-1; a release client is still to be created with the release key.
+- Consent-screen pages are served by GitHub Pages from `/docs` (`index.html`, `privacy.html`) — keep them online; never upload a logo (triggers verification).
+
 ## Common commands
 ```sh
 ./gradlew assembleDebug                 # build
