@@ -17,7 +17,7 @@ class PushWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result = when (applicationContext.networthApp.mirror.push()) {
         PushResult.Done -> Result.success()
         PushResult.TryAgain -> Result.retry()
-        PushResult.SignInNeeded -> Result.success() // waits for the owner; the status line asks them
+        PushResult.SignInNeeded, PushResult.Stopped -> Result.success() // waits for the owner; the dashboard asks them
     }
 
     companion object {

@@ -194,7 +194,8 @@ fun statusLine(status: MirrorStatus): String = when (status) {
     MirrorStatus.NotConnected -> "Only on this phone · connect Google in Settings"
     is MirrorStatus.Saved -> "Saved to Sheet · ${savedWhen(status.at)}"
     MirrorStatus.Behind -> "Not in Sheet yet · will retry when online"
-    MirrorStatus.SignInNeeded -> "Not in Sheet · sign in to Google again in Settings"
+    MirrorStatus.SignInNeeded -> "Not saving to Sheet · sign in needed"
+    is MirrorStatus.TakenOver -> "Not saving to Sheet · another phone took over"
 }
 
 private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)

@@ -23,9 +23,18 @@ sealed interface MirrorStatus {
     /** Changes are waiting to be pushed; the push retries by itself. */
     data object Behind : MirrorStatus
     data object SignInNeeded : MirrorStatus
+    /** Another phone pushed since this one did, so this one has stopped (ADR 0001). */
+    data class TakenOver(val by: String, val at: Instant?) : MirrorStatus
 }
 
-enum class PushResult { Done, TryAgain, SignInNeeded }
+/** [Stopped]: the owner has to choose before anything more is pushed. */
+enum class PushResult { Done, TryAgain, SignInNeeded, Stopped }
+
+/** Whether the Sheet's Meta shows a push this phone didn't make. A Sheet without Meta yet is anyone's. */
+private fun takenOver(meta: Map<String, String>, me: Device, revision: Long): Boolean {
+    val editor = meta["editorDevice"] ?: return false
+    return editor != me.id || meta["revision"]?.toLongOrNull() != revision
+}
 
 /** This install's identity in the Sheet's Meta tab. */
 data class Device(val id: String, val name: String)
@@ -62,27 +71,51 @@ class SheetMirror(
         ledger.replaceAll(readHousehold(tabs))
         sheet.claim(sheetId)
         val revision = readMeta(tabs)["revision"]?.toLongOrNull() ?: 0
-        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false) }
-        return push()
+        store.update { it.copy(sheetId = sheetId, email = email ?: it.email, revision = revision, pushedAt = null, pushedHash = null, signInNeeded = false, takenOverBy = null, takenOverAt = null) }
+        return push(takeOver = true)
     }
+
+    /** Writes this phone's Household over whatever another phone saved; Sheets' version history keeps the old copy. */
+    suspend fun overwrite(): PushResult = push(takeOver = true)
 
     val status: Flow<MirrorStatus> = combine(store.state, ledger.export) { state, household ->
         when {
             state.sheetId == null -> MirrorStatus.NotConnected
+            state.takenOverBy != null -> MirrorStatus.TakenOver(state.takenOverBy, state.takenOverAt)
             state.signInNeeded -> MirrorStatus.SignInNeeded
             state.pushedHash == household.hashCode() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt)
             else -> MirrorStatus.Behind
         }
     }
 
-    /** Writes the whole Household unless the Sheet already has it. Failures leave the Sheet as it was. */
-    suspend fun push(): PushResult {
+    /**
+     * Writes the whole Household unless the Sheet already has it. Failures leave the Sheet as it was.
+     * A phone another phone took over stops, unless [takeOver] says to overwrite on purpose.
+     */
+    suspend fun push(takeOver: Boolean = false): PushResult {
         val state = store.current()
         val id = state.sheetId ?: return PushResult.Done
-        val household = ledger.export.first()
-        if (state.pushedHash == household.hashCode() && !state.signInNeeded) return PushResult.Done
-        val revision = state.revision + 1
+        if (state.takenOverBy != null && !takeOver) return PushResult.Stopped
         val me = device()
+        var revision = state.revision + 1
+        try {
+            when (val check = sheet.check(id)) {
+                is SheetCheck.Found -> if (takeOver) {
+                    revision = (check.meta["revision"]?.toLongOrNull() ?: state.revision) + 1
+                } else if (takenOver(check.meta, me, state.revision)) {
+                    store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
+                    return PushResult.Stopped
+                }
+                else -> {}
+            }
+        } catch (e: SignInNeeded) {
+            store.update { it.copy(signInNeeded = true) }
+            return PushResult.SignInNeeded
+        } catch (e: IOException) {
+            return PushResult.TryAgain
+        }
+        val household = ledger.export.first()
+        if (state.pushedHash == household.hashCode() && !state.signInNeeded && !takeOver) return PushResult.Done
         val at = clock()
         val meta = listOf("schemaVersion" to "1", "editorDevice" to me.id, "editorName" to me.name, "revision" to "$revision", "pushedAt" to at.toString())
         try {
@@ -93,7 +126,7 @@ class SheetMirror(
         } catch (e: IOException) {
             return PushResult.TryAgain
         }
-        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false) }
+        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.hashCode(), signInNeeded = false, takenOverBy = null, takenOverAt = null) }
         return PushResult.Done
     }
 }

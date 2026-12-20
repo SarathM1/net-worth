@@ -232,6 +232,44 @@ class SheetMirrorTest {
 
         assertEquals(ledger.export.first(), reinstalled.export.first())
     }
+
+    private class Phone(val ledger: HouseholdLedger, val store: MirrorStore, val mirror: SheetMirror)
+
+    /** Another install, sharing the same fake Sheet. */
+    private fun phone(name: String) = HouseholdLedger.inMemory(ApplicationProvider.getApplicationContext()) { LocalDate.of(2027, 1, 3) }.let { l ->
+        val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "$name.preferences_pb") })
+        Phone(l, store, SheetMirror(l, sheet, store, { Device(name, name) }, "NetWorth", clock = { now }))
+    }
+
+    @Test fun `a phone another phone took over stops pushing and says who took over`() = runTest {
+        household()
+        mirror.connect()
+        now = Instant.parse("2027-01-03T05:00:00Z")
+        phone("Vivo X300 FE").mirror.restore(sheet.only)
+        val writes = sheet.writes
+
+        ledger.addMember("Amma")
+        assertEquals(PushResult.Stopped, mirror.push())
+
+        assertEquals(writes, sheet.writes)
+        assertEquals(MirrorStatus.TakenOver("Vivo X300 FE", now), mirror.status.first())
+    }
+
+    @Test fun `overwriting puts this phone's Household back in the Sheet and stops the other phone`() = runTest {
+        household()
+        mirror.connect()
+        val vivo = phone("Vivo X300 FE")
+        vivo.mirror.restore(sheet.only)
+        ledger.addMember("Amma")
+        mirror.push()
+
+        assertEquals(PushResult.Done, mirror.overwrite())
+
+        assertEquals(listOf("Arun", "Meera", "Amma"), tab("Members").rows.drop(1).map { (it[1] as Cell.Text).text })
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+        vivo.ledger.addMember("Appa")
+        assertEquals(PushResult.Stopped, vivo.mirror.push())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -248,6 +286,18 @@ class FakeSheet : SheetGateway {
     override suspend fun create(title: String): String = "sheet-${files.size + 1}".also { files[it] = title to emptyMap(); ours += it }
 
     override suspend fun find(): String? = ours.lastOrNull { it !in trashed }
+
+    val deleted = mutableSetOf<String>()
+
+    override suspend fun check(sheetId: String): SheetCheck {
+        if (signedOut) throw SignInNeeded()
+        if (offline) throw java.io.IOException("offline")
+        return when (sheetId) {
+            in deleted -> SheetCheck.Missing
+            in trashed -> SheetCheck.Trashed
+            else -> SheetCheck.Found(tabs(sheetId)["Meta"]?.rows.orEmpty().drop(1).associate { (it[0] as Cell.Text).text to (it[1] as Cell.Text).text })
+        }
+    }
 
     override suspend fun claim(sheetId: String) { if (sheetId !in ours) ours += sheetId }
 
