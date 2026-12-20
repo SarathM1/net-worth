@@ -156,6 +156,12 @@ private fun Spike() {
                         Regex("\"id\":\\s*\"([^\"]+)\"").find(r.body)?.groupValues?.get(1)?.let { prefs.edit().putString("id", it).apply(); say("stored id=$it") }
                     }
                 }) { Text("3 Find") }
+                OutlinedButton(onClick = {
+                    run("List ALL visible files (no query)") {
+                        val r = http("GET", "https://www.googleapis.com/drive/v3/files?fields=files(id,name,trashed,mimeType,createdTime)&includeItemsFromAllDrives=false", token())
+                        say("all ${r.code}: ${r.body.replace("\n", " ").replace(Regex("\\s+"), " ").take(900)}")
+                    }
+                }) { Text("All") }
                 Button(onClick = {
                     run("Append row") {
                         val id = prefs.getString("id", null) ?: error("no id — Create or Find first")
