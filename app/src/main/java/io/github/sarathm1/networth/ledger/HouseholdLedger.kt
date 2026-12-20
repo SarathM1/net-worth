@@ -148,8 +148,10 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         dao.placeAccount(neighbour.id, rows[from].position)
     }
 
-    private fun AccountDraft.ownersOf(accountId: String) =
-        shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
+    private fun AccountDraft.ownersOf(accountId: String): List<OwnershipRow> {
+        if (shares.values.sum() != 100 || shares.values.any { it <= 0 }) throw RuleBroken("Ownership Shares must add up to 100%")
+        return shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
+    }
 
     fun close() = db.close()
 
