@@ -48,6 +48,13 @@ class MirrorStore(private val store: DataStore<Preferences>) {
 
     suspend fun current() = state.first()
 
+    /** What the owner named this phone, shown in Meta as the editor; null until they change it. */
+    val deviceName: Flow<String?> = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { it[DEVICE_NAME] }
+
+    suspend fun nameDevice(name: String) {
+        store.edit { if (name.isBlank()) it.remove(DEVICE_NAME) else it[DEVICE_NAME] = name.trim() }
+    }
+
     /** This install's random ID, made on first use. */
     suspend fun deviceId(): String {
         var id: String? = null
@@ -78,6 +85,7 @@ class MirrorStore(private val store: DataStore<Preferences>) {
         val HASH = intPreferencesKey("pushed_hash")
         val SIGN_IN = intPreferencesKey("sign_in_needed")
         val DEVICE = stringPreferencesKey("device_id")
+        val DEVICE_NAME = stringPreferencesKey("device_name")
         val TAKEN_BY = stringPreferencesKey("taken_over_by")
         val TAKEN_AT = longPreferencesKey("taken_over_at")
         val TRASHED = intPreferencesKey("trashed")

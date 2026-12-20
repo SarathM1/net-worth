@@ -38,7 +38,7 @@ import io.github.sarathm1.networth.ui.components.SectionHeading
 import io.github.sarathm1.networth.ui.dashboard.DashboardScreen
 import io.github.sarathm1.networth.ui.household.HouseholdScreen
 import io.github.sarathm1.networth.ui.theme.LedgerTheme
-import io.github.sarathm1.networth.ui.settings.SheetSection
+import io.github.sarathm1.networth.ui.settings.SettingsScreen
 import io.github.sarathm1.networth.ui.update.UpdateScreen
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
@@ -78,18 +78,7 @@ fun AppShell() {
             )
             Destination.Update -> UpdateScreen(onExit = back)
             Destination.Household -> HouseholdScreen(onExit = back)
-            Destination.Settings -> {
-                LedgerTopBar("Settings", back)
-                Column(Modifier.padding(horizontal = PageMargin)) {
-                    if (!looking) {
-                        SectionHeading("Household")
-                        LedgerRow({ open(Destination.Household) }, trailing = { Chevron() }) {
-                            Text("Members, Accounts and Account Types", style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                    SheetSection()
-                }
-            }
+            Destination.Settings -> SettingsScreen(onBack = back, onHousehold = { open(Destination.Household) }, readOnly = looking)
         }
     }
 }

@@ -367,6 +367,8 @@ class FakeSheet : SheetGateway {
         }
     }
 
+    override suspend fun name(sheetId: String): String = title(sheetId)
+
     override suspend fun untrash(sheetId: String) { trashed -= sheetId }
 
     override suspend fun claim(sheetId: String) { if (sheetId !in ours) ours += sheetId }
