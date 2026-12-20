@@ -98,7 +98,13 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     private fun AccountDraft.ownersOf(accountId: String) =
         shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
 
+    fun close() = db.close()
+
     companion object {
+        /** The phone's own copy, kept between launches. */
+        fun open(context: Context) =
+            HouseholdLedger(Room.databaseBuilder(context, LedgerDatabase::class.java, "household.db").build())
+
         fun inMemory(context: Context) =
             HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build())
     }
