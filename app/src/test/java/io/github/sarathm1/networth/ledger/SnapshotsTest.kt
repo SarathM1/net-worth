@@ -98,4 +98,16 @@ class SnapshotsTest {
         ledger.record(nov, mapOf(gold to 6_00_000)) // New FD isn't in November
         assertEquals(listOf(nov), ledger.snapshots.first().map { it.month })
     }
+
+    @Test fun `an archived Account leaves from that month on and stays in earlier ones`() = runTest {
+        val gold = account("Gold", "gold")
+        val rd = account("Old RD", "rd")
+        ledger.record(nov, mapOf(gold to 6_00_000, rd to 1_00_000))
+        ledger.record(dec, mapOf(gold to 6_12_000, rd to 1_00_000))
+        ledger.archiveAccount(rd, from = dec)
+
+        assertEquals(listOf("Gold"), ledger.monthUpdate(dec).first().accounts.map { it.name })
+        assertEquals(listOf("Gold", "Old RD"), ledger.monthUpdate(nov).first().accounts.map { it.name })
+        assertEquals(listOf(7_00_000L, 6_12_000L), ledger.snapshots.first().map { it.netWorth })
+    }
 }

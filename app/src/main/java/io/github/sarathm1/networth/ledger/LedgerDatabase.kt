@@ -26,6 +26,8 @@ internal data class AccountRow(
     @PrimaryKey val id: String, val name: String, val typeId: String, val note: String, val position: Int,
     /** First month this Account belongs to. */
     val addedIn: YearMonth,
+    /** First month it's left out of, or null while active. */
+    val archivedFrom: YearMonth? = null,
 )
 
 /** One recorded month. Its values are in [SnapshotValueRow]; a month with no Snapshot has no rows at all. */
@@ -101,6 +103,9 @@ internal interface LedgerDao {
 
     @Query("UPDATE account SET name = :name, typeId = :typeId, note = :note WHERE id = :id")
     suspend fun updateAccount(id: String, name: String, typeId: String, note: String)
+
+    @Query("UPDATE account SET archivedFrom = :from WHERE id = :id")
+    suspend fun archiveAccount(id: String, from: YearMonth?)
 
     @Query("UPDATE account SET position = :position WHERE id = :id")
     suspend fun placeAccount(id: String, position: Int)

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "0acf665993f4f0d149dadf2f7cf0d600",
+    "identityHash": "b94e05ab3f4df8c496610638c27404de",
     "entities": [
       {
         "tableName": "member",
@@ -36,7 +36,7 @@
       },
       {
         "tableName": "account",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `typeId` TEXT NOT NULL, `note` TEXT NOT NULL, `position` INTEGER NOT NULL, `addedIn` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `typeId` TEXT NOT NULL, `note` TEXT NOT NULL, `position` INTEGER NOT NULL, `addedIn` TEXT NOT NULL, `archivedFrom` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -73,6 +73,11 @@
             "columnName": "addedIn",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "archivedFrom",
+            "columnName": "archivedFrom",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -241,7 +246,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0acf665993f4f0d149dadf2f7cf0d600')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b94e05ab3f4df8c496610638c27404de')"
     ]
   }
 }

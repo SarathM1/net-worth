@@ -23,9 +23,11 @@ data class Account(
     val note: String,
     /** First month this Account belongs to the Household. */
     val addedIn: YearMonth,
+    /** First month an archived Account is left out of; null while it's active. */
+    val archivedFrom: YearMonth? = null,
 ) {
     /** Whether [month]'s Snapshot should include this Account. */
-    fun isIn(month: YearMonth) = addedIn <= month
+    fun isIn(month: YearMonth) = addedIn <= month && (archivedFrom == null || month < archivedFrom)
 }
 
 /** What the owner fills in to add or edit an Account. */
@@ -54,7 +56,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
         val typeById = types.associateBy { it.id }
         rows.map { (row, owners) ->
-            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note, row.addedIn)
+            Account(row.id, row.name, typeById.getValue(row.typeId), owners.associate { it.memberId to it.percent }, row.note, row.addedIn, row.archivedFrom)
         }
     }
 
@@ -88,7 +90,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Every recorded month, oldest first. */
     val snapshots: Flow<List<Snapshot>> = combine(dao.snapshots(), accounts) { rows, accounts ->
         rows.map { (row, valueRows) ->
-            val values = valueRows.associate { it.accountId to it.rupees }
+            // Values from an archived Account's later months stay stored, so restoring it brings them back.
+            val present = accounts.filter { it.isIn(row.month) }.map { it.id }.toSet()
+            val values = valueRows.filter { it.accountId in present }.associate { it.accountId to it.rupees }
             Snapshot(row.month, row.recordedOn, values, netWorth(accounts, values))
         }
     }
@@ -118,6 +122,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         dao.deleteOwners(id)
         dao.insertOwners(draft.ownersOf(id))
     }
+
+    /** Leaves an Account out [from] that month onward. Earlier Snapshots keep it. */
+    suspend fun archiveAccount(id: String, from: YearMonth) = dao.archiveAccount(id, from)
 
     /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
     suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
