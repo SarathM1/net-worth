@@ -1,6 +1,7 @@
 package io.github.sarathm1.networth.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -84,6 +85,6 @@ fun LedgerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         outline = p.muted, outlineVariant = p.rule, error = p.owe, onError = p.paper,
     )
     MaterialTheme(colorScheme = scheme, typography = typography()) {
-        CompositionLocalProvider(LocalLedgerColors provides p, content = content)
+        CompositionLocalProvider(LocalLedgerColors provides p, LocalContentColor provides p.ink, content = content)
     }
 }
