@@ -1,8 +1,27 @@
+import java.util.Base64
+
 // AGP 9 has built-in Kotlin support, so no separate kotlin-android plugin is needed.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// ── Release signing (ADR 0004) ───────────────────────────────────────────────────────────────
+// Secrets live in `pass`, never in the repo or gradle.properties. They are read only when a release
+// APK is actually being packaged, so debug builds and tests never touch `pass` (or its passphrase).
+val releaseSigningRequested = gradle.startParameter.taskNames.any {
+    Regex("""(^|:)(assemble|install|package|bundle)Release$""").containsMatchIn(it)
+}
+if (releaseSigningRequested && gradle.startParameter.isConfigurationCacheRequested) {
+    throw GradleException(
+        "Release signing reads secrets from `pass`; run it without the configuration cache so they are " +
+            "never written to Gradle's cache on disk: ./gradlew installRelease --no-configuration-cache " +
+            "(or scripts/install-release.sh)."
+    )
+}
+fun pass(entry: String): String =
+    providers.exec { commandLine("pass", "show", entry) }.standardOutput.asText.get().trim()
+val releaseKeystore = layout.buildDirectory.file("signing/release.jks").get().asFile
 
 android {
     namespace = "io.github.sarathm1.networth"
@@ -22,8 +41,24 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    signingConfigs {
+        if (releaseSigningRequested) create("release") {
+            releaseKeystore.parentFile.mkdirs()
+            releaseKeystore.writeBytes(Base64.getMimeDecoder().decode(pass("networth/release-keystore/jks")))
+            storeFile = releaseKeystore
+            storePassword = pass("networth/release-keystore/store-password")
+            keyAlias = "networth"
+            keyPassword = pass("networth/release-keystore/key-password")
+        }
+    }
+
     buildTypes {
+        debug {
+            // Installs beside the release build; uses its own Sheet (ADR 0004).
+            applicationIdSuffix = ".debug"
+        }
         release {
+            if (releaseSigningRequested) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -43,4 +78,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+}
+
+// Don't leave the decoded keystore on disk after packaging.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doLast { releaseKeystore.delete() }
 }

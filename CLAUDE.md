@@ -25,16 +25,19 @@ Repo: https://github.com/SarathM1/net-worth (public). Planning happens via `/way
 
 ## Google Cloud / OAuth
 - Project `house-hunt` (External, **In production**, unverified — see `docs/adr/0003-oauth-in-production-unverified.md`). Only scope: `drive.file`.
-- Debug Android client matches package `io.github.sarathm1.networth` + this Mac's debug SHA-1; a release client is still to be created with the release key.
+- Android OAuth clients: **debug** = package `io.github.sarathm1.networth.debug` + this Mac's debug SHA-1 (`51:78:D9:2F:…:56`); **release** ("NetWorth release") = package `io.github.sarathm1.networth` + release SHA-1 `BC:96:56:E8:22:C7:6F:6C:E4:8A:74:EA:0E:71:87:57:A7:B7:58:3A`.
+- Release keystore: only in `pass` (`networth/release-keystore/{jks,store-password,key-password}`, alias `networth`, PKCS12, valid to 2076); an encrypted backup tar is kept with the GPG key in Bitwarden. Losing it means the installed app can't be updated (uninstall + restore from the Sheet).
 - Consent-screen pages are served by GitHub Pages from `/docs` (`index.html`, `privacy.html`) — keep them online; never upload a logo (triggers verification).
 
 ## Common commands
 ```sh
 ./gradlew assembleDebug                 # build
-./gradlew installDebug                  # install on connected device/emulator
-adb shell am start -n io.github.sarathm1.networth/.MainActivity
+./gradlew testDebugUnitTest             # JVM unit tests
+./gradlew installDebug                  # install the .debug build on connected device/emulator
+adb shell am start -n io.github.sarathm1.networth.debug/io.github.sarathm1.networth.MainActivity
+scripts/install-release.sh              # signed release → phone (reads `pass`; one pinentry prompt; no config cache)
 emulator -avd Vivo_X300_FE_API_37 &     # start the matched emulator
-adb logcat --pid=$(adb shell pidof io.github.sarathm1.networth)
+adb logcat --pid=$(adb shell pidof io.github.sarathm1.networth.debug)
 adb exec-out screencap -p > shot.png
 ```
 
