@@ -37,16 +37,16 @@ fun SerifMoney(rupees: Long, size: Float, modifier: Modifier = Modifier, color: 
     )
 }
 
-/** "↑ ₹2,33,300 · 2.2% since November". */
+/** "↑ ₹2,33,300 · 2.2% since November", or [over] some other span. */
 @Composable
-fun ChangeLine(now: Long, before: Long, since: String, modifier: Modifier = Modifier) {
+fun ChangeLine(now: Long, before: Long, since: String, modifier: Modifier = Modifier, over: String = "since $since") {
     val p = LocalLedgerColors.current
     val change = now - before
     val percent = if (before == 0L) "" else " · ${"%.1f".format(Locale.ENGLISH, abs(change * 100.0 / before))}%"
     val (text, color) = when {
-        change > 0 -> "↑ ${formatRupees(change)}$percent since $since" to p.gain
-        change < 0 -> "↓ ${formatRupees(-change)}$percent since $since" to p.owe
-        else -> "No change since $since" to p.muted
+        change > 0 -> "↑ ${formatRupees(change)}$percent $over" to p.gain
+        change < 0 -> "↓ ${formatRupees(-change)}$percent $over" to p.owe
+        else -> "No change $over" to p.muted
     }
     Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = color, modifier = modifier)
 }
