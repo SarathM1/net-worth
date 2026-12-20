@@ -136,4 +136,24 @@ class SnapshotsTest {
         assertEquals(42_50_000L, update.previous?.netWorth)
         assertEquals("nothing before the first month", null, ledger.monthUpdate(oct).first().previous)
     }
+
+    @Test fun `a month before the first recorded one can be filled in with Accounts added since`() = runTest {
+        val gold = account("Gold", "gold", from = dec)
+        val deposit = account("New FD", "fd", from = dec)
+        ledger.record(dec, mapOf(gold to 6_12_000, deposit to 50_000))
+
+        val october = ledger.monthUpdate(oct).first()
+        assertEquals(listOf("Gold", "New FD"), october.accounts.map { it.name })
+        assertEquals("either may be left out", setOf(gold, deposit), october.optional)
+
+        ledger.record(oct, mapOf(gold to 5_90_000))
+        assertEquals(listOf(5_90_000L, 6_62_000L), ledger.snapshots.first().map { it.netWorth })
+        assertEquals("Gold has belonged since October", listOf("Gold"), ledger.monthUpdate(nov).first().accounts.map { it.name })
+    }
+
+    @Test fun `a month with no values at all isn't recorded`() = runTest {
+        account("Gold", "gold", from = dec)
+        val refusal = runCatching { ledger.record(oct, emptyMap()) }.exceptionOrNull()
+        assertEquals("Enter at least one value", (refusal as? RuleBroken)?.message)
+    }
 }

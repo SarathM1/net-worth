@@ -101,9 +101,15 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     fun monthUpdate(month: YearMonth): Flow<MonthUpdate> =
         combine(accounts, snapshots) { accounts, snapshots -> monthUpdate(month, accounts, snapshots) }
 
-    /** Records [month] with a value in whole rupees for each Account, replacing any earlier Snapshot of it. */
+    /**
+     * Records [month] with a value in whole rupees for each Account, replacing any earlier Snapshot of it.
+     * An Account that was only added later starts in [month] instead if it's given a value.
+     */
     suspend fun record(month: YearMonth, values: Map<String, Long>) = db.withTransaction {
-        accounts.first().firstOrNull { it.isIn(month) && it.id !in values }?.let { throw RuleBroken("${it.name} needs a value") }
+        val accounts = accounts.first()
+        accounts.firstOrNull { it.isIn(month) && it.id !in values }?.let { throw RuleBroken("${it.name} needs a value") }
+        if (values.isEmpty()) throw RuleBroken("Enter at least one value")
+        accounts.filter { it.id in values && it.addedIn > month }.forEach { dao.startAccount(it.id, month) }
         dao.deleteSnapshot(month)
         dao.insert(SnapshotRow(month, today()))
         dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })

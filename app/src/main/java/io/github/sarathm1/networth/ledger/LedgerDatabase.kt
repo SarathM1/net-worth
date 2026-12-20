@@ -104,6 +104,9 @@ internal interface LedgerDao {
     @Query("UPDATE account SET name = :name, typeId = :typeId, note = :note WHERE id = :id")
     suspend fun updateAccount(id: String, name: String, typeId: String, note: String)
 
+    @Query("UPDATE account SET addedIn = :month WHERE id = :id")
+    suspend fun startAccount(id: String, month: YearMonth)
+
     @Query("UPDATE account SET archivedFrom = :from WHERE id = :id")
     suspend fun archiveAccount(id: String, from: YearMonth?)
 
