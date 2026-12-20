@@ -107,6 +107,7 @@ fun UpdateScreen(onExit: () -> Unit, viewModel: UpdateViewModel = viewModel(fact
             state.household, id = null, back, addLabel = "Add to $month",
             onSave = { viewModel.addAccount(it, from = state.month); page = Page.Month },
             onAddMember = { page = Page.AddMember },
+            onAddType = viewModel::addType,
         )
         Page.AddMember -> MemberEditor(state.household, id = null, back, onSave = { viewModel.addMember(it); page = Page.AddAccount }, onRemove = {})
     }

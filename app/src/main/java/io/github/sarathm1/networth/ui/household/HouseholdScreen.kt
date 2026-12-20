@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,10 +35,12 @@ import io.github.sarathm1.networth.ui.components.PageMargin
 import io.github.sarathm1.networth.ui.components.PinnedAction
 import io.github.sarathm1.networth.ui.components.Rule
 import io.github.sarathm1.networth.ui.components.SectionHeading
+import io.github.sarathm1.networth.ui.components.TextAction
+import io.github.sarathm1.networth.ui.components.fullMonthName
 import io.github.sarathm1.networth.ui.theme.LedgerType
 import io.github.sarathm1.networth.ui.theme.LocalLedgerColors
 
-private enum class Page { Hub, Members, Accounts, Types, EditMember, EditAccount }
+private enum class Page { Hub, Members, Accounts, Types, EditMember, EditAccount, EditType }
 
 /** One entry of the Household's own back stack; [id] is what's being edited, null when adding. */
 private data class Entry(val page: Page, val id: String? = null)
@@ -60,8 +63,8 @@ fun HouseholdScreen(onExit: () -> Unit, viewModel: HouseholdViewModel = viewMode
         when (entry.page) {
             Page.Hub -> Hub(state, back, open)
             Page.Members -> MembersPage(state, back, viewModel::moveMember, onOpen = { open(Page.EditMember, it) })
-            Page.Accounts -> AccountsPage(state, back, viewModel::moveAccount, onOpen = { open(Page.EditAccount, it) })
-            Page.Types -> TypesPage(state, back)
+            Page.Accounts -> AccountsPage(state, back, viewModel::moveAccount, viewModel::restoreAccount, onOpen = { open(Page.EditAccount, it) })
+            Page.Types -> TypesPage(state, back, onOpen = { open(Page.EditType, it) })
             Page.EditMember -> MemberEditor(
                 state, entry.id, back,
                 onSave = { viewModel.saveMember(entry.id, it); back() },
@@ -71,6 +74,15 @@ fun HouseholdScreen(onExit: () -> Unit, viewModel: HouseholdViewModel = viewMode
                 state, entry.id, back,
                 onSave = { viewModel.saveAccount(entry.id, it); back() },
                 onAddMember = { open(Page.EditMember, null) },
+                onAddType = viewModel::addType,
+                archiving = entry.id?.let { id ->
+                    Archiving(viewModel.thisMonth, onArchive = { viewModel.archiveAccount(id); back() }, onRestore = { viewModel.restoreAccount(id); back() })
+                },
+            )
+            Page.EditType -> TypeEditor(
+                state, entry.id, back,
+                onSave = { name, side -> entry.id?.let { viewModel.editType(it, name, side) } ?: viewModel.addType(name, side) {}; back() },
+                onDelete = { viewModel.deleteType(entry.id!!); back() },
             )
         }
     }
@@ -84,8 +96,8 @@ private fun Hub(state: HouseholdState, onBack: () -> Unit, open: (Page, String?)
         Spacer(Modifier.height(20.dp))
         Rule(heavy = true)
         HubRow("Members", state.members.joinToString(", ") { it.name }.ifEmpty { "Nobody yet" }, state.members.size) { open(Page.Members, null) }
-        HubRow("Accounts", "${countOf(state.accounts(Side.Asset).size, "Asset")} · ${countOf(state.accounts(Side.Liability).size, "Liability", "Liabilities")}", state.accounts.size) { open(Page.Accounts, null) }
-        HubRow("Account Types", "${state.types.count { it.builtIn }} built-in", state.types.size) { open(Page.Types, null) }
+        HubRow("Accounts", "${countOf(state.accounts(Side.Asset).size, "Asset")} · ${countOf(state.accounts(Side.Liability).size, "Liability", "Liabilities")}" + if (state.archived.isEmpty()) "" else " · ${state.archived.size} archived", state.accounts.size) { open(Page.Accounts, null) }
+        HubRow("Account Types", "${state.types.count { it.builtIn }} built-in · ${state.types.count { !it.builtIn }} custom", state.types.size) { open(Page.Types, null) }
     }
 }
 
@@ -123,7 +135,10 @@ private fun MembersPage(state: HouseholdState, onBack: () -> Unit, onMove: (Stri
 }
 
 @Composable
-private fun AccountsPage(state: HouseholdState, onBack: () -> Unit, onMove: (String, Direction) -> Unit, onOpen: (String?) -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun AccountsPage(
+    state: HouseholdState, onBack: () -> Unit, onMove: (String, Direction) -> Unit, onRestore: (String) -> Unit, onOpen: (String?) -> Unit,
+) = Column(Modifier.fillMaxSize()) {
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     var reorder by rememberSaveable { mutableStateOf(false) }
     val canReorder = Side.entries.any { state.accounts(it).size > 1 }
     LedgerTopBar("Accounts", onBack, action = if (reorder) "Done" else "Reorder".takeIf { canReorder }) { reorder = !reorder }
@@ -147,21 +162,37 @@ private fun AccountsPage(state: HouseholdState, onBack: () -> Unit, onMove: (Str
                 }
             }
         }
+        if (state.archived.isNotEmpty() && !reorder) {
+            item(key = "archived") {
+                Spacer(Modifier.height(20.dp))
+                LedgerRow({ showArchived = !showArchived }, trailing = { Note(if (showArchived) "Hide" else "Show") }) { Note("Archived · ${state.archived.size}") }
+            }
+            if (showArchived) items(state.archived, key = { it.id }) { account ->
+                LedgerRow({ onOpen(account.id) }, trailing = { TextAction("Restore", Modifier.padding(start = 12.dp)) { onRestore(account.id) } }) {
+                    Text(account.name, style = MaterialTheme.typography.bodyLarge, color = LocalLedgerColors.current.muted)
+                    Text("${account.type.name} · from ${fullMonthName(account.archivedFrom!!)}".uppercase(), style = LedgerType.caps())
+                }
+            }
+        }
     }
     if (!reorder) PinnedAction("Add an Account") { onOpen(null) }
 }
 
 @Composable
-private fun TypesPage(state: HouseholdState, onBack: () -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun TypesPage(state: HouseholdState, onBack: () -> Unit, onOpen: (String?) -> Unit) = Column(Modifier.fillMaxSize()) {
     LedgerTopBar("Account Types", onBack)
     LazyColumn(Modifier.weight(1f).padding(horizontal = PageMargin)) {
         Side.entries.forEach { side ->
             item(key = side) { SectionHeading(if (side == Side.Asset) "Asset types" else "Liability types") }
             itemsIndexed(state.types.filter { it.side == side }, key = { _, t -> t.id }) { _, type ->
-                LedgerRow(trailing = { Note("Built-in") }) { Text(type.name, style = MaterialTheme.typography.bodyLarge) }
+                LedgerRow(
+                    onClick = if (type.builtIn) null else ({ onOpen(type.id) }),
+                    trailing = { if (type.builtIn) Note("Built-in") else { Note("Custom"); Chevron() } },
+                ) { Text(type.name, style = MaterialTheme.typography.bodyLarge) }
             }
         }
     }
+    PinnedAction("Add a custom type") { onOpen(null) }
 }
 
 @Composable
