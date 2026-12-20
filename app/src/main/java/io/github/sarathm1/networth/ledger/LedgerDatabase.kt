@@ -102,6 +102,12 @@ internal interface LedgerDao {
 
     @Insert suspend fun insert(row: AccountTypeRow)
 
+    @Query("UPDATE account_type SET name = :name, side = :side WHERE id = :id")
+    suspend fun updateAccountType(id: String, name: String, side: Side)
+
+    @Query("DELETE FROM account_type WHERE id = :id")
+    suspend fun deleteAccountType(id: String)
+
     @Transaction
     @Query("SELECT * FROM account ORDER BY position")
     fun accounts(): Flow<List<AccountWithOwners>>

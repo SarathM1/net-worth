@@ -123,6 +123,21 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         newId().also { dao.insert(AccountTypeRow(it, cleanName(name), side, dao.nextAccountTypePosition())) }
     }
 
+    /** Renames a custom type, or switches its side while no Account uses it. */
+    suspend fun editAccountType(id: String, name: String, side: Side) = db.withTransaction {
+        if (accountTypes.first().first { it.id == id }.side != side) requireUnused(id)
+        dao.updateAccountType(id, cleanName(name), side)
+    }
+
+    /** Deletes a custom type no Account uses; otherwise throws [RuleBroken]. */
+    suspend fun deleteAccountType(id: String) = db.withTransaction { requireUnused(id); dao.deleteAccountType(id) }
+
+    /** Archived Accounts count as using their type: earlier Snapshots still need it. */
+    private suspend fun requireUnused(typeId: String) {
+        val users = accounts.first().filter { it.type.id == typeId }
+        if (users.isNotEmpty()) throw RuleBroken("${users.first().type.name} is used by ${users.size} Account${if (users.size == 1) "" else "s"}")
+    }
+
     /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
     suspend fun addAccount(draft: AccountDraft, from: YearMonth = thisMonth): String = db.withTransaction {
         val id = newId()
