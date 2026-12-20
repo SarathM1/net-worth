@@ -44,4 +44,13 @@ class DashboardTest {
         assertEquals(42_10_000L, page.owed)
         assertEquals(MonthNetWorth(oct, 42_50_000), page.previous)
     }
+
+    @Test fun `Members' shares of a Joint Account add up to it to the rupee`() = runTest {
+        val flat = account("Flat", "property", mapOf(arun to 50, meera to 50))
+        ledger.record(dec, mapOf(flat to 10_00_001))
+
+        val shares = ledger.snapshots.first().single().memberNetWorth
+        assertEquals(setOf(5_00_000L, 5_00_001L), shares.values.toSet())
+        assertEquals(dashboard()!!.netWorth, shares.values.sum())
+    }
 }
