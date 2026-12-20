@@ -6,7 +6,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.YearMonth
@@ -52,8 +51,9 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
     /** Members, in the owner's order. */
     val members: Flow<List<Member>> = dao.members().map { rows -> rows.map { Member(it.id, it.name) } }
 
-    /** Every type an Account can have. */
-    val accountTypes: Flow<List<AccountType>> = flowOf(BUILT_IN_TYPES)
+    /** Every type an Account can have: the built-in ones, then the owner's own. */
+    val accountTypes: Flow<List<AccountType>> =
+        dao.accountTypes().map { rows -> BUILT_IN_TYPES + rows.map { AccountType(it.id, it.name, it.side, builtIn = false) } }
 
     /** Accounts, in the owner's order. */
     val accounts: Flow<List<Account>> = combine(dao.accounts(), accountTypes) { rows, types ->
@@ -116,6 +116,11 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
         dao.deleteSnapshot(month)
         dao.insert(SnapshotRow(month, today()))
         dao.insertValues(values.map { (accountId, rupees) -> SnapshotValueRow(month, accountId, rupees) })
+    }
+
+    /** Adds the owner's own Account Type and returns its ID. */
+    suspend fun addAccountType(name: String, side: Side): String = db.withTransaction {
+        newId().also { dao.insert(AccountTypeRow(it, cleanName(name), side, dao.nextAccountTypePosition())) }
     }
 
     /** Adds an Account that belongs to the Household [from] that month on; earlier months don't have it. */
