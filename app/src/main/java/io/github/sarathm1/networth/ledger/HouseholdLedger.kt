@@ -102,7 +102,7 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase, privat
 
     /** The front page for the Household, or for one Member by their Ownership Shares. Null until a month is recorded. */
     fun dashboard(memberId: String? = null): Flow<Dashboard?> =
-        combine(accounts, snapshots) { accounts, snapshots -> dashboard(memberId, accounts, snapshots) }
+        combine(members, accounts, snapshots) { members, accounts, snapshots -> dashboard(memberId, members, accounts, snapshots) }
 
     /** What the monthly update starts from for [month]. */
     fun monthUpdate(month: YearMonth): Flow<MonthUpdate> =

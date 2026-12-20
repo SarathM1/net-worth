@@ -91,4 +91,22 @@ class DashboardTest {
         assertEquals(12, page.recent.count { it.netWorth != null })
         assertEquals(YearMonth.of(2025, 10), page.history.first().month)
     }
+
+    @Test fun `the breakdowns go by Member and by type, largest type first`() = runTest {
+        val savings = account("SBI", "savings")
+        val salary = account("HDFC", "savings", mapOf(meera to 100))
+        val flat = account("Flat", "property", mapOf(arun to 50, meera to 50))
+        val loan = account("Home loan", "home-loan")
+        ledger.record(dec, mapOf(savings to 1_00_000, salary to 2_00_000, flat to 80_00_000, loan to 30_00_000))
+
+        val page = dashboard()!!
+        assertEquals(listOf("Arun" to 11_00_000L, "Meera" to 42_00_000L), page.byMember.map { it.member.name to it.netWorth })
+        assertEquals(listOf("Property" to 80_00_000L, "Savings" to 3_00_000L), page.assets.map { it.type.name to it.total })
+        assertEquals(listOf("Home Loan" to 30_00_000L), page.liabilities.map { it.type.name to it.total })
+
+        val hers = dashboard(meera)!!
+        assertEquals(listOf("Property" to 40_00_000L, "Savings" to 2_00_000L), hers.assets.map { it.type.name to it.total })
+        assertEquals(emptyList<TypeTotal>(), hers.liabilities)
+        assertEquals("only on the Household's page", emptyList<MemberTotal>(), hers.byMember)
+    }
 }
