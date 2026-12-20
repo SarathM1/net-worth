@@ -338,6 +338,18 @@ class SheetMirrorTest {
         assertEquals(MirrorStatus.TakenOver("Vivo X300 FE", now), mirror.status.first())
         assertEquals(PushResult.Stopped, mirror.push())
     }
+
+    @Test fun `a found Sheet is summed up before anything is restored`() = runTest {
+        val ids = household()
+        ledger.archiveAccount(ids.gold, dec)
+        mirror.connect()
+
+        val vivo = phone("Vivo X300 FE")
+        val found = vivo.mirror.findSheet()!!
+
+        assertEquals(SheetSummary(found, "NetWorth", "Pixel 9", now, members = 2, accounts = 2, months = 2), vivo.mirror.preview(found))
+        assertEquals(emptyList<Any>(), vivo.ledger.members.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */

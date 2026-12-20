@@ -49,6 +49,9 @@ private fun HouseholdExport.fingerprint(): Int = toString().hashCode()
 
 private val SheetCheck.Found.revision get() = meta["revision"]?.toLongOrNull() ?: 0
 
+/** What a found Sheet holds, shown before the owner restores it. [accounts] counts active ones. */
+data class SheetSummary(val sheetId: String, val name: String, val lastSavedBy: String?, val lastSavedAt: Instant?, val members: Int, val accounts: Int, val months: Int)
+
 /** This install's identity in the Sheet's Meta tab. */
 data class Device(val id: String, val name: String)
 
@@ -107,6 +110,20 @@ class SheetMirror(
 
     /** Writes this phone's Household over whatever another phone saved; Sheets' version history keeps the old copy. */
     suspend fun overwrite(): PushResult = push(takeOver = true)
+
+    /** The newest Sheet the app made in the signed-in Drive, if any. */
+    suspend fun findSheet(): String? = sheet.find()
+
+    /** Reads Sheet [sheetId] without changing anything; throws [NotNetWorthSheet] if it isn't one. */
+    suspend fun preview(sheetId: String): SheetSummary {
+        val tabs = sheet.read(sheetId)
+        val household = readHousehold(tabs)
+        val meta = readMeta(tabs)
+        return SheetSummary(
+            sheetId, sheet.name(sheetId), meta["editorName"], meta["pushedAt"]?.let(Instant::parse),
+            household.members.size, household.accounts.count { it.archivedFrom == null }, household.stored.size,
+        )
+    }
 
     /** The Sheet's current name in Drive, or null if Google can't be reached. */
     suspend fun sheetName(): String? = store.current().sheetId?.let { runCatching { sheet.name(it) }.getOrNull() }
