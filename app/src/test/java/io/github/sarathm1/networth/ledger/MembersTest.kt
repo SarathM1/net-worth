@@ -58,4 +58,18 @@ class MembersTest {
         assertEquals("Arun owns 1 Account", (refusal as? RuleBroken)?.message)
         assertEquals(listOf("Arun"), names())
     }
+
+    @Test fun `names are trimmed and can't be blank`() = runTest {
+        val arun = ledger.addMember("  Arun ")
+        assertEquals(listOf("Arun"), names())
+
+        val refusals = listOf(
+            runCatching { ledger.addMember("  ") },
+            runCatching { ledger.renameMember(arun.id, "") },
+            runCatching { ledger.addAccount(AccountDraft(" ", "gold", mapOf(arun.id to 100))) },
+        ).map { it.exceptionOrNull()?.message }
+
+        assertEquals(List(3) { "A name is needed" }, refusals)
+        assertEquals(listOf("Arun"), names())
+    }
 }

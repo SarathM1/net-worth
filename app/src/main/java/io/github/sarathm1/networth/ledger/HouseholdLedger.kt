@@ -46,12 +46,12 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     }
 
     suspend fun addMember(name: String): Member = db.withTransaction {
-        val row = MemberRow(newId(), name, dao.nextMemberPosition())
+        val row = MemberRow(newId(), cleanName(name), dao.nextMemberPosition())
         dao.insert(row)
         Member(row.id, row.name)
     }
 
-    suspend fun renameMember(id: String, name: String) = dao.renameMember(id, name)
+    suspend fun renameMember(id: String, name: String) = dao.renameMember(id, cleanName(name))
 
     /** Removes a Member who owns no Accounts; otherwise throws [RuleBroken]. */
     suspend fun removeMember(id: String) = db.withTransaction {
@@ -74,13 +74,13 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
 
     suspend fun addAccount(draft: AccountDraft): String = db.withTransaction {
         val id = newId()
-        dao.insert(AccountRow(id, draft.name, draft.typeId, draft.note, dao.nextAccountPosition()))
+        dao.insert(AccountRow(id, cleanName(draft.name), draft.typeId, draft.note, dao.nextAccountPosition()))
         dao.insertOwners(draft.ownersOf(id))
         id
     }
 
     suspend fun editAccount(id: String, draft: AccountDraft) = db.withTransaction {
-        dao.updateAccount(id, draft.name, draft.typeId, draft.note)
+        dao.updateAccount(id, cleanName(draft.name), draft.typeId, draft.note)
         dao.deleteOwners(id)
         dao.insertOwners(draft.ownersOf(id))
     }
@@ -103,6 +103,8 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
             HouseholdLedger(Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build())
     }
 }
+
+private fun cleanName(name: String) = name.trim().ifEmpty { throw RuleBroken("A name is needed") }
 
 private val ID_ALPHABET = ('a'..'z') + ('0'..'9')
 
