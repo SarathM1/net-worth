@@ -41,4 +41,21 @@ class MembersTest {
         ledger.moveMember(arun.id, Direction.Down)
         assertEquals(listOf("Amma", "Arun", "Meera"), names())
     }
+
+    @Test fun `a Member who owns nothing can be removed`() = runTest {
+        val arun = ledger.addMember("Arun")
+        ledger.addMember("Meera")
+        ledger.removeMember(arun.id)
+        assertEquals(listOf("Meera"), names())
+    }
+
+    @Test fun `a Member who owns an Account can't be removed`() = runTest {
+        val arun = ledger.addMember("Arun")
+        ledger.addAccount(AccountDraft("Gold", "gold", mapOf(arun.id to 100)))
+
+        val refusal = runCatching { ledger.removeMember(arun.id) }.exceptionOrNull()
+
+        assertEquals("Arun owns 1 Account", (refusal as? RuleBroken)?.message)
+        assertEquals(listOf("Arun"), names())
+    }
 }

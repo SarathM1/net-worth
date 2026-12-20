@@ -53,6 +53,9 @@ internal interface LedgerDao {
     @Query("UPDATE member SET position = :position WHERE id = :id")
     suspend fun placeMember(id: String, position: Int)
 
+    @Query("DELETE FROM member WHERE id = :id")
+    suspend fun deleteMember(id: String)
+
     @Transaction
     @Query("SELECT * FROM account ORDER BY position")
     fun accounts(): Flow<List<AccountWithOwners>>

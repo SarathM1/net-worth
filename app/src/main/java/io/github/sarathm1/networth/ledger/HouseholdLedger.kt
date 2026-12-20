@@ -21,6 +21,9 @@ data class AccountDraft(val name: String, val typeId: String, val shares: Map<St
 /** Which way to move a row in a reorderable list. */
 enum class Direction(internal val step: Int) { Up(-1), Down(1) }
 
+/** A change the Household's rules don't allow. Nothing was saved. */
+class RuleBroken(message: String) : IllegalStateException(message)
+
 /**
  * The Household's books: the one place that stores Members and what they own, and enforces the
  * rules about them. Screens and the Sheet mirror use this, never the database.
@@ -49,6 +52,16 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
     }
 
     suspend fun renameMember(id: String, name: String) = dao.renameMember(id, name)
+
+    /** Removes a Member who owns no Accounts; otherwise throws [RuleBroken]. */
+    suspend fun removeMember(id: String) = db.withTransaction {
+        val owned = accounts.first().count { id in it.shares }
+        if (owned > 0) {
+            val name = members.first().first { it.id == id }.name
+            throw RuleBroken("$name owns $owned Account${if (owned == 1) "" else "s"}")
+        }
+        dao.deleteMember(id)
+    }
 
     /** Swaps a Member with their neighbour; does nothing at either end of the list. */
     suspend fun moveMember(id: String, direction: Direction) = db.withTransaction {
