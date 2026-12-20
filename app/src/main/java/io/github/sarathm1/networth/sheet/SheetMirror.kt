@@ -34,11 +34,14 @@ sealed interface MirrorStatus {
 /** [Stopped]: the owner has to choose before anything more is pushed. */
 enum class PushResult { Done, TryAgain, SignInNeeded, Stopped }
 
-/** Whether the Sheet's Meta shows a push this phone didn't make. A Sheet without Meta yet is anyone's. */
-private fun takenOver(meta: Map<String, String>, me: Device, revision: Long): Boolean {
-    val editor = meta["editorDevice"] ?: return false
-    return editor != me.id || meta["revision"]?.toLongOrNull() != revision
-}
+/**
+ * Whether the Sheet's Meta shows another phone pushed last. The device ID is per install, so a Meta
+ * naming this phone at a later revision is this phone's own push whose reply got lost. A Sheet
+ * without Meta yet is anyone's.
+ */
+private fun takenOver(meta: Map<String, String>, me: Device): Boolean = meta["editorDevice"].let { it != null && it != me.id }
+
+private val SheetCheck.Found.revision get() = meta["revision"]?.toLongOrNull() ?: 0
 
 /** This install's identity in the Sheet's Meta tab. */
 data class Device(val id: String, val name: String)
@@ -134,13 +137,13 @@ class SheetMirror(
                     write(new, household, revision = 1, me)
                 }
                 is SheetCheck.Found -> when {
-                    takeOver -> write(id, household, (check.meta["revision"]?.toLongOrNull() ?: state.revision) + 1, me)
-                    takenOver(check.meta, me, state.revision) -> {
+                    takeOver -> write(id, household, maxOf(check.revision, state.revision) + 1, me)
+                    takenOver(check.meta, me) -> {
                         store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
                         PushResult.Stopped
                     }
                     state.pushedHash == household.hashCode() && !state.signInNeeded && !state.trashed -> PushResult.Done
-                    else -> write(id, household, state.revision + 1, me)
+                    else -> write(id, household, maxOf(check.revision, state.revision) + 1, me)
                 }
             }
         }

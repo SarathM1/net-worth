@@ -312,6 +312,19 @@ class SheetMirrorTest {
         mirror.noticeSeen()
         assertEquals(MirrorStatus.Saved(now), mirror.status.first())
     }
+
+    @Test fun `a push whose reply got lost isn't mistaken for another phone`() = runTest {
+        household()
+        mirror.connect()
+        ledger.addMember("Amma")
+        sheet.loseReply = true
+        assertEquals(PushResult.TryAgain, mirror.push())
+        sheet.loseReply = false
+
+        ledger.addMember("Appa")
+        assertEquals(PushResult.Done, mirror.push())
+        assertEquals(MirrorStatus.Saved(now), mirror.status.first())
+    }
 }
 
 /** An in-memory stand-in for the Google Sheet, for the Sheet mirror's tests. */
@@ -351,12 +364,15 @@ class FakeSheet : SheetGateway {
     var offline = false
     var signedOut = false
     var writes = 0L
+    /** The write lands, but the phone never hears back. */
+    var loseReply = false
 
     override suspend fun write(sheetId: String, tabs: List<Tab>) {
         if (signedOut) throw SignInNeeded()
         if (offline) throw java.io.IOException("offline")
         files[sheetId] = title(sheetId) to tabs.associateBy { it.name }
         writes++
+        if (loseReply) throw java.io.IOException("connection dropped after the write")
     }
 
     /** Hands cells back the way Google stores them: plain numbers, dates as serial days, percentages as fractions. */
