@@ -41,4 +41,17 @@ class AccountsTest {
         assertEquals(mapOf(meera.id to 100), account.shares)
         assertEquals("matures 2028", account.note)
     }
+
+    @Test fun `moving an Account skips over Accounts on the other side`() = runTest {
+        val owner = ownedBy(ledger.addMember("Arun"))
+        ledger.addAccount(AccountDraft("Savings", "savings", owner))
+        ledger.addAccount(AccountDraft("Home loan", "home-loan", owner))
+        val gold = ledger.addAccount(AccountDraft("Gold", "gold", owner))
+
+        ledger.moveAccount(gold, Direction.Up)
+        assertEquals(listOf("Gold", "Savings"), accounts().filter { it.type.side == Side.Asset }.map { it.name })
+
+        ledger.moveAccount(gold, Direction.Up)
+        assertEquals(listOf("Gold", "Savings"), accounts().filter { it.type.side == Side.Asset }.map { it.name })
+    }
 }

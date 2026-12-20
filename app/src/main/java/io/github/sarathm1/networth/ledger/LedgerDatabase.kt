@@ -67,6 +67,9 @@ internal interface LedgerDao {
     @Query("UPDATE account SET name = :name, typeId = :typeId, note = :note WHERE id = :id")
     suspend fun updateAccount(id: String, name: String, typeId: String, note: String)
 
+    @Query("UPDATE account SET position = :position WHERE id = :id")
+    suspend fun placeAccount(id: String, position: Int)
+
     @Query("DELETE FROM ownership WHERE accountId = :accountId")
     suspend fun deleteOwners(accountId: String)
 }

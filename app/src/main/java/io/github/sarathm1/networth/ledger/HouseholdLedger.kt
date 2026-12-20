@@ -72,6 +72,16 @@ class HouseholdLedger private constructor(private val db: LedgerDatabase) {
         dao.insertOwners(draft.ownersOf(id))
     }
 
+    /** Swaps an Account with its neighbour on the same side (Assets and Liabilities are separate lists). */
+    suspend fun moveAccount(id: String, direction: Direction) = db.withTransaction {
+        val sideOf = accounts.first().associate { it.id to it.type.side }
+        val rows = dao.accounts().first().map { it.account }.filter { sideOf[it.id] == sideOf[id] }
+        val from = rows.indexOfFirst { it.id == id }
+        val neighbour = rows.getOrNull(from + direction.step) ?: return@withTransaction
+        dao.placeAccount(id, neighbour.position)
+        dao.placeAccount(neighbour.id, rows[from].position)
+    }
+
     private fun AccountDraft.ownersOf(accountId: String) =
         shares.map { (memberId, percent) -> OwnershipRow(accountId, memberId, percent) }
 
