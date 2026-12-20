@@ -15,3 +15,8 @@
 *.jks
 *.keystore
 keystore.properties
+
+# The BalanceViewer import never takes real data into the repo (#31)
+/tools/balanceviewer-import/*.json
+!/tools/balanceviewer-import/mapping.example.json
+__pycache__/

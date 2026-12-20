@@ -1,0 +1,11 @@
+{
+  "members": ["Asha", "Ravi"],
+  "customTypes": [{ "name": "Silver", "kind": "Asset" }],
+  "accounts": {
+    "Broker account": { "type": "stocks", "owners": { "Asha": 100 } },
+    "Asha PPF": { "type": "ppf", "owners": { "Asha": 100 } },
+    "Old FD": { "type": "fd", "owners": { "Asha": 50, "Ravi": 50 }, "archive": true },
+    "Silver bar": { "type": "Silver", "owners": { "Ravi": 100 } },
+    "Crypto wallet": { "skip": true }
+  }
+}
