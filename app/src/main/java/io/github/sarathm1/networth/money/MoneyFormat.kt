@@ -15,3 +15,16 @@ fun formatRupees(rupees: Long): String {
     val pairs = head.reversed().chunked(2).joinToString(",").reversed()
     return "$sign₹$pairs,${digits.takeLast(3)}"
 }
+
+/**
+ * [part] as a whole-percent share of [whole], rounded half up. A share that isn't nothing never reads 0%,
+ * and one that isn't everything never reads 100%.
+ */
+fun formatShare(part: Long, whole: Long): String {
+    val percent = (part * 200 + whole) / (whole * 2)
+    return when {
+        percent == 0L && part != 0L -> "<1%"
+        percent == 100L && part != whole -> ">99%"
+        else -> "$percent%"
+    }
+}

@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.sarathm1.networth.ledger.Dashboard
 import io.github.sarathm1.networth.ledger.MonthNetWorth
 import io.github.sarathm1.networth.money.formatRupees
+import io.github.sarathm1.networth.money.formatShare
 import io.github.sarathm1.networth.ui.components.ChangeLine
 import io.github.sarathm1.networth.ui.components.LedgerTopBar
 import io.github.sarathm1.networth.ui.components.Note
@@ -166,7 +167,7 @@ private fun Bars(rows: List<Pair<String, Long>>, color: Color, whole: Long?) {
         Column(Modifier.padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                if (whole != null && whole > 0) Note("${value * 100 / whole}%", Modifier.padding(end = 12.dp))
+                if (whole != null && whole > 0) Note(formatShare(value, whole), Modifier.padding(end = 12.dp))
                 Text(formatRupees(value), style = MaterialTheme.typography.bodyLarge, color = if (color == p.owe) p.owe else p.ink)
             }
             Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).background(p.rule)) {
