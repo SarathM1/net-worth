@@ -15,7 +15,7 @@ data class TypeTotal(val type: AccountType, val total: Long)
  */
 data class Move(val account: Account, val effect: Long, val fullEffect: Long, val percent: Int)
 
-/** The figures of the latest recorded month, for the whole Household or one Member. */
+/** The figures of the latest recorded month, for the whole Household or one Member who owns an Account. */
 data class Dashboard(
     val month: YearMonth,
     val netWorth: Long,
@@ -55,7 +55,7 @@ private class Scope(val memberId: String?) {
 internal fun dashboard(memberId: String?, members: List<Member>, allAccounts: List<Account>, snapshots: List<Snapshot>): Dashboard? {
     val scope = Scope(memberId)
     val latest = snapshots.lastOrNull() ?: return null
-    val accounts = allAccounts.filter(scope::covers)
+    val accounts = allAccounts.filter(scope::covers).ifEmpty { return null }
     fun byType(side: Side) = accounts.filter { it.type.side == side }.groupBy { it.type }
         .map { (type, accounts) -> TypeTotal(type, accounts.sumOf { scope.valueOf(it, latest) }) }
         .filter { it.total != 0L }.sortedByDescending { it.total }

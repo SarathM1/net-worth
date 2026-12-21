@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 
-/** One tab of the front page. [page] is null until the first month is recorded. */
+/**
+ * One tab of the front page. [page] is null until the first month is recorded, or while the tab's Member owns nothing.
+ * [hasAccounts] is whether the tab has any Accounts: the Household's, or the Member's own.
+ */
 data class DashboardState(val members: List<Member>, val member: Member?, val page: Dashboard?, val thisMonth: YearMonth, val sheet: MirrorStatus, val hasAccounts: Boolean = true)
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -32,7 +35,7 @@ class DashboardViewModel(private val ledger: HouseholdLedger, sheet: Flow<Mirror
     val state: StateFlow<DashboardState?> = combine(ledger.members, tab) { members, id -> members to members.firstOrNull { it.id == id } }
         .flatMapLatest { (members, member) ->
             combine(ledger.dashboard(member?.id), sheet, ledger.accounts) { page, status, accounts ->
-                DashboardState(members, member, page, ledger.thisMonth, status, hasAccounts = accounts.isNotEmpty())
+                DashboardState(members, member, page, ledger.thisMonth, status, hasAccounts = accounts.any { member == null || member.id in it.shares })
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

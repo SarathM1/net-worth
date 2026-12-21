@@ -218,6 +218,13 @@ private fun signed(rupees: Long) = (if (rupees > 0) "+" else "") + formatRupees(
 @Composable
 private fun Empty(state: DashboardState, modifier: Modifier) =
     Column(modifier.fillMaxWidth().padding(horizontal = PageMargin), verticalArrangement = Arrangement.Center) {
+        val member = state.member
+        if (member != null && !state.hasAccounts) {
+            Text("NO ACCOUNTS", style = LedgerType.caps())
+            Text("${member.name} doesn’t own any Accounts yet", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
+            Note("Give ${member.name} a share of an Account in the update to see a net worth here.", Modifier.padding(top = 10.dp))
+            return@Column
+        }
         Text("NOTHING RECORDED YET", style = LedgerType.caps())
         Text(if (state.hasAccounts) "Your first month" else "No Accounts yet", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
         Note(

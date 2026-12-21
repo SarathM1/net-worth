@@ -132,4 +132,11 @@ class DashboardTest {
         assertEquals(40_000L, hers.fullEffect)
         assertEquals(50, hers.percent)
     }
+
+    @Test fun `a Member who owns no Account has no page to show`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(dec, mapOf(gold to 6_00_000))
+
+        assertEquals(null, dashboard(meera))
+    }
 }
