@@ -124,6 +124,21 @@ class SheetMirrorTest {
         )
     }
 
+    @Test fun `a new Sheet layout rewrites the Sheet once, even with nothing new to save`() = runTest {
+        household()
+        val store = MirrorStore(PreferenceDataStoreFactory.create { File(folder.root, "layout.preferences_pb") })
+        fun mirror(layout: Int) = SheetMirror(ledger, sheet, store, { Device("dev-1", "Pixel 9") }, title = "NetWorth", clock = { now }, layout = layout)
+        mirror(layout = 1).connect()
+        fun revision() = tab("Meta").rows.drop(1).associate { (it[0] as Cell.Text).text to (it[1] as Cell.Text).text }.getValue("revision")
+
+        mirror(layout = 1).push()
+        assertEquals("nothing changed, nothing written", "1", revision())
+        mirror(layout = 2).push()
+        assertEquals("2", revision())
+        mirror(layout = 2).push()
+        assertEquals("only once", "2", revision())
+    }
+
     @Test fun `the status follows saves and pushes`() = runTest {
         assertEquals(MirrorStatus.NotConnected, mirror.status.first())
         val ids = household()
