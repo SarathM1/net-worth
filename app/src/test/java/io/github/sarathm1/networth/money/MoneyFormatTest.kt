@@ -20,4 +20,26 @@ class MoneyFormatTest {
         )
         cases.forEach { (amount, shown) -> assertEquals("amount $amount", shown, formatRupees(amount)) }
     }
+
+    @Test fun `a share rounds to the nearest percent`() {
+        assertEquals("5%", formatShare(48_000, 10_00_000))
+        assertEquals("4%", formatShare(38_400, 10_00_000))
+        assertEquals("91%", formatShare(9_11_100, 10_00_000))
+    }
+
+    @Test fun `a share that rounds to nothing, or to everything, says it is less`() {
+        assertEquals("<1%", formatShare(2_400, 10_00_000))
+        assertEquals(">99%", formatShare(9_97_600, 10_00_000))
+        assertEquals("0%", formatShare(0, 10_00_000))
+        assertEquals("100%", formatShare(10_00_000, 10_00_000))
+    }
+
+    @Test fun `a short amount keeps three figures in crore, lakh or thousand`() {
+        val cases = mapOf(
+            1_33_22_400L to "₹1.33 Cr", 12_34_56_789L to "₹12.3 Cr", 1_00_00_000L to "₹1 Cr",
+            56_50_000L to "₹56.5 L", 5_00_000L to "₹5 L", 99_95_000L to "₹1 Cr",
+            56_490L to "₹56.5k", 999L to "₹999", 0L to "₹0", -2_33_300L to "−₹2.33 L",
+        )
+        cases.forEach { (amount, shown) -> assertEquals("amount $amount", shown, formatRupeesShort(amount)) }
+    }
 }

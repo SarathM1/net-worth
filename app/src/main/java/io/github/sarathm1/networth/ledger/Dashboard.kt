@@ -15,7 +15,7 @@ data class TypeTotal(val type: AccountType, val total: Long)
  */
 data class Move(val account: Account, val effect: Long, val fullEffect: Long, val percent: Int)
 
-/** The figures of the latest recorded month, for the whole Household or one Member. */
+/** The figures of the latest recorded month, for the whole Household or one Member who owns an Account. */
 data class Dashboard(
     val month: YearMonth,
     val netWorth: Long,
@@ -42,6 +42,25 @@ data class Dashboard(
     val recent: List<MonthNetWorth> = history.filter { it.netWorth != null }.takeLast(12).first().let { first -> history.dropWhile { it !== first } }
 }
 
+/**
+ * The recorded month a change across [months] is measured from: the first one after the last gap of a year or more,
+ * so a long-forgotten start doesn't swamp the change. Without such a gap, the first recorded month.
+ */
+fun trendStart(months: List<MonthNetWorth>): MonthNetWorth {
+    var start = months.first { it.netWorth != null }
+    var empty = 0
+    for (month in months) {
+        if (month.netWorth == null) empty++
+        else {
+            if (empty >= LONG_GAP_MONTHS) start = month
+            empty = 0
+        }
+    }
+    return start
+}
+
+private const val LONG_GAP_MONTHS = 12
+
 /** What one page of the dashboard counts: whole Accounts for the Household, or one Member's share of each. */
 private class Scope(val memberId: String?) {
     fun covers(account: Account) = memberId == null || memberId in account.shares
@@ -55,7 +74,7 @@ private class Scope(val memberId: String?) {
 internal fun dashboard(memberId: String?, members: List<Member>, allAccounts: List<Account>, snapshots: List<Snapshot>): Dashboard? {
     val scope = Scope(memberId)
     val latest = snapshots.lastOrNull() ?: return null
-    val accounts = allAccounts.filter(scope::covers)
+    val accounts = allAccounts.filter(scope::covers).ifEmpty { return null }
     fun byType(side: Side) = accounts.filter { it.type.side == side }.groupBy { it.type }
         .map { (type, accounts) -> TypeTotal(type, accounts.sumOf { scope.valueOf(it, latest) }) }
         .filter { it.total != 0L }.sortedByDescending { it.total }

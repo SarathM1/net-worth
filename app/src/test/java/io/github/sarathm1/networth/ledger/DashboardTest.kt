@@ -132,4 +132,22 @@ class DashboardTest {
         assertEquals(40_000L, hers.fullEffect)
         assertEquals(50, hers.percent)
     }
+
+    @Test fun `a Member who owns no Account has no page to show`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(dec, mapOf(gold to 6_00_000))
+
+        assertEquals(null, dashboard(meera))
+    }
+
+    @Test fun `a change over many months is measured from after the last gap of a year or more`() {
+        fun months(from: YearMonth, to: YearMonth, empty: Set<YearMonth>) =
+            generateSequence(from) { it.plusMonths(1) }.takeWhile { it <= to }.map { MonthNetWorth(it, if (it in empty) null else 1_000L) }.toList()
+        val start = YearMonth.of(2020, 12)
+        val restart = YearMonth.of(2022, 10)
+        val longGap = generateSequence(start.plusMonths(1)) { it.plusMonths(1) }.takeWhile { it < restart }.toSet()
+
+        assertEquals(restart, trendStart(months(start, dec, longGap + YearMonth.of(2026, 11))).month)
+        assertEquals("a short gap doesn't move it", start, trendStart(months(start, dec, setOf(YearMonth.of(2021, 3)))).month)
+    }
 }

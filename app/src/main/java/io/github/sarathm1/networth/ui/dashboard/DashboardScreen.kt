@@ -37,7 +37,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.sarathm1.networth.ledger.Dashboard
 import io.github.sarathm1.networth.ledger.MonthNetWorth
+import io.github.sarathm1.networth.ledger.trendStart
 import io.github.sarathm1.networth.money.formatRupees
+import io.github.sarathm1.networth.money.formatShare
 import io.github.sarathm1.networth.ui.components.ChangeLine
 import io.github.sarathm1.networth.ui.components.LedgerTopBar
 import io.github.sarathm1.networth.ui.components.Note
@@ -134,9 +136,10 @@ private fun Headline(state: DashboardState, page: Dashboard, months: List<MonthN
     SerifMoney(page.netWorth, 48f, Modifier.padding(top = 6.dp))
     val year = page.month.year
     page.previous?.let { ChangeLine(page.netWorth, it.netWorth!!, monthName(it.month, year)) } ?: Note("First month on record")
-    val start = months.first()
-    if (months.size > 2 && start.month != page.previous?.month) {
-        ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(months.size - 1, "month")}")
+    val start = trendStart(months)
+    val span = months.size - 1 - months.indexOf(start)
+    if (span > 1 && start.month != page.previous?.month) {
+        ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(span, "month")}")
     }
     StatusLine(state.sheet, Modifier.padding(top = 8.dp))
     SheetNotices(Modifier.padding(top = 12.dp))
@@ -166,7 +169,7 @@ private fun Bars(rows: List<Pair<String, Long>>, color: Color, whole: Long?) {
         Column(Modifier.padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                if (whole != null && whole > 0) Note("${value * 100 / whole}%", Modifier.padding(end = 12.dp))
+                if (whole != null && whole > 0) Note(formatShare(value, whole), Modifier.padding(end = 12.dp))
                 Text(formatRupees(value), style = MaterialTheme.typography.bodyLarge, color = if (color == p.owe) p.owe else p.ink)
             }
             Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).background(p.rule)) {
@@ -217,6 +220,13 @@ private fun signed(rupees: Long) = (if (rupees > 0) "+" else "") + formatRupees(
 @Composable
 private fun Empty(state: DashboardState, modifier: Modifier) =
     Column(modifier.fillMaxWidth().padding(horizontal = PageMargin), verticalArrangement = Arrangement.Center) {
+        val member = state.member
+        if (member != null && !state.hasAccounts) {
+            Text("NO ACCOUNTS", style = LedgerType.caps())
+            Text("${member.name} doesn’t own any Accounts yet", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
+            Note("Give ${member.name} a share of an Account in the update to see a net worth here.", Modifier.padding(top = 10.dp))
+            return@Column
+        }
         Text("NOTHING RECORDED YET", style = LedgerType.caps())
         Text(if (state.hasAccounts) "Your first month" else "No Accounts yet", style = LedgerType.serif(36f), modifier = Modifier.padding(top = 6.dp))
         Note(
