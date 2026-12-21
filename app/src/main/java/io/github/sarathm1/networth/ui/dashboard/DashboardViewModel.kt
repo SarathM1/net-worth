@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.sarathm1.networth.ledger.Dashboard
 import io.github.sarathm1.networth.ledger.HouseholdLedger
 import io.github.sarathm1.networth.ledger.Member
+import io.github.sarathm1.networth.ledger.TrendRange
 import io.github.sarathm1.networth.networthApp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,8 +43,14 @@ class DashboardViewModel(private val ledger: HouseholdLedger, sheet: Flow<Mirror
     /** Null is the Household. */
     fun show(memberId: String?) { saved[TAB] = memberId }
 
+    /** How far back the trend looks; a page that doesn't offer it shows All. */
+    val range: StateFlow<TrendRange> = saved.getStateFlow(RANGE, TrendRange.Y1)
+
+    fun pick(range: TrendRange) { saved[RANGE] = range }
+
     companion object {
         private const val TAB = "tab"
+        private const val RANGE = "range"
         val Factory = viewModelFactory {
             initializer { this[APPLICATION_KEY]!!.networthApp.let { DashboardViewModel(it.ledger, it.mirror.status, createSavedStateHandle()) } }
         }

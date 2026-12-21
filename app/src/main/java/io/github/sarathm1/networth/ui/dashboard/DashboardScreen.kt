@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.sarathm1.networth.ledger.Dashboard
 import io.github.sarathm1.networth.ledger.MonthNetWorth
+import io.github.sarathm1.networth.ledger.TrendRange
 import io.github.sarathm1.networth.ledger.trendStart
 import io.github.sarathm1.networth.money.formatRupees
 import io.github.sarathm1.networth.money.formatShare
@@ -48,7 +50,6 @@ import io.github.sarathm1.networth.ui.components.PinnedAction
 import io.github.sarathm1.networth.ui.components.Rule
 import io.github.sarathm1.networth.ui.components.SectionHeading
 import io.github.sarathm1.networth.ui.components.SerifMoney
-import io.github.sarathm1.networth.ui.components.TextAction
 import io.github.sarathm1.networth.ui.components.fullMonthName
 import io.github.sarathm1.networth.ui.components.monthName
 import io.github.sarathm1.networth.ui.household.countOf
@@ -69,13 +70,14 @@ import kotlin.math.abs
 @Composable
 fun DashboardScreen(onUpdate: () -> Unit, onSettings: () -> Unit, readOnly: (() -> Unit)? = null, viewModel: DashboardViewModel = viewModel(factory = DashboardViewModel.Factory)) {
     var table by rememberSaveable { mutableStateOf(false) }
-    var all by rememberSaveable { mutableStateOf(false) }
     BackHandler(table) { table = false }
     val loaded by viewModel.state.collectAsStateWithLifecycle()
     val state = loaded ?: return
     val page = state.page
-    val months = page?.let { if (all) it.history else it.recent }
-    if (table && months != null) return MonthTable(page!!.history.reversed(), shown = months.size, state.thisMonth.year, onBack = { table = false })
+    val picked by viewModel.range.collectAsStateWithLifecycle()
+    val range = page?.ranges?.let { if (picked in it) picked else TrendRange.All }
+    val months = range?.let { page.window(it) }
+    if (table && months != null) return MonthTable(page.history.reversed(), shown = months.size, state.thisMonth.year, onBack = { table = false })
 
     Column(Modifier.fillMaxSize()) {
         LedgerTopBar("NetWorth", onBack = null, action = "Settings", onAction = onSettings)
@@ -86,11 +88,9 @@ fun DashboardScreen(onUpdate: () -> Unit, onSettings: () -> Unit, readOnly: (() 
             item {
                 Spacer(Modifier.height(28.dp))
                 TrendChart(months) { table = true }
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val gaps = months.count { it.netWorth == null }
-                    Note(if (gaps == 0) "Tap the chart for month by month." else "○ ${countOf(gaps, "month")} without a Snapshot, bridged by the dashed line.", Modifier.weight(1f))
-                    if (page.history.count { it.netWorth != null } > 12) TextAction(if (all) "12 months" else "All", Modifier.padding(start = 12.dp)) { all = !all }
-                }
+                if (page.ranges.size > 1) Ranges(page.ranges, range, viewModel::pick, Modifier.padding(top = 12.dp))
+                val gaps = months.count { it.netWorth == null }
+                Note(if (gaps == 0) "Tap the chart for month by month." else "○ ${countOf(gaps, "month")} without a Snapshot, bridged by the dashed line.", Modifier.padding(top = 8.dp))
             }
             item { OwnedAndOwed(page) }
             if (page.byMember.isNotEmpty()) item {
@@ -127,6 +127,24 @@ private fun Tabs(state: DashboardState, onShow: (String?) -> Unit) {
         }
     }
     Box(Modifier.padding(horizontal = PageMargin)) { Rule() }
+}
+
+/** How far back the chart and the headline look; the chosen one is marked like a tab. */
+@Composable
+private fun Ranges(ranges: List<TrendRange>, chosen: TrendRange, onPick: (TrendRange) -> Unit, modifier: Modifier) {
+    val p = LocalLedgerColors.current
+    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ranges.forEach { range ->
+            val on = range == chosen
+            Column(
+                Modifier.selectable(on, role = Role.Tab) { onPick(range) }.heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Text(range.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal), color = if (on) p.ink else p.muted)
+                Box(Modifier.padding(top = 4.dp).width(16.dp).height(2.dp).background(if (on) p.ink else Color.Transparent))
+            }
+        }
+    }
 }
 
 @Composable
@@ -240,7 +258,7 @@ private fun Empty(state: DashboardState, modifier: Modifier) =
 @Composable
 private fun MonthTable(months: List<MonthNetWorth>, shown: Int, year: Int, onBack: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val p = LocalLedgerColors.current
-    LedgerTopBar(if (shown <= 13) "Twelve months" else "Month by month", onBack)
+    LedgerTopBar("Month by month", onBack)
     // The earlier recorded month each change is measured against, and whether an empty month lies between.
     val earlier = (0 until shown).map { i -> months.drop(i + 1).firstOrNull { it.netWorth != null } }
     val skipped = (0 until shown).map { i -> earlier[i] != null && months[i + 1] !== earlier[i] && months[i].netWorth != null }
