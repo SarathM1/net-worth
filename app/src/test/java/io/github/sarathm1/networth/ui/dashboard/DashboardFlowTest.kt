@@ -52,4 +52,23 @@ class DashboardFlowTest {
         compose.waitUntilAtLeastOneExists(hasText("Meera doesn’t own any Accounts yet"), 5_000)
         compose.onNodeWithText("Give Meera a share of an Account in the update to see a net worth here.").assertExists()
     }
+
+    @Test fun `a range under the chart changes how far back the dashboard looks`() {
+        runBlocking {
+            val arun = ledger.addMember("Arun").id
+            val gold = ledger.addAccount(AccountDraft("Gold", "gold", mapOf(arun to 100)), YearMonth.of(2023, 1))
+            generateSequence(YearMonth.of(2023, 1)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.of(2026, 12) }
+                .forEachIndexed { i, month -> ledger.record(month, mapOf(gold to 1_00_000L + i * 1_000L)) }
+        }
+        open()
+
+        compose.waitUntilAtLeastOneExists(hasText("over 12 months", substring = true), 5_000)
+        listOf("3M", "6M", "1Y", "3Y", "All").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("5Y").assertDoesNotExist()
+
+        tap("3M")
+        compose.waitUntilAtLeastOneExists(hasText("over 3 months", substring = true), 5_000)
+        tap("All")
+        compose.waitUntilAtLeastOneExists(hasText("over 47 months", substring = true), 5_000)
+    }
 }

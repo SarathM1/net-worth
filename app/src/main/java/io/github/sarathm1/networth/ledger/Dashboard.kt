@@ -3,6 +3,11 @@ package io.github.sarathm1.networth.ledger
 import java.time.YearMonth
 import kotlin.math.abs
 
+/** How far back the trend looks, in calendar months; All has no limit. */
+enum class TrendRange(val label: String, val months: Int?) {
+    M3("3M", 3), M6("6M", 6), Y1("1Y", 12), Y3("3Y", 36), Y5("5Y", 60), Y10("10Y", 120), All("All", null),
+}
+
 /** Net worth in one month; null if the month is empty. */
 data class MonthNetWorth(val month: YearMonth, val netWorth: Long?)
 
@@ -38,8 +43,19 @@ data class Dashboard(
     /** How many of this month's Accounts kept their value. */
     val unchanged: Int,
 ) {
-    /** The last 12 recorded months, with any empty months between them. */
-    val recent: List<MonthNetWorth> = history.filter { it.netWorth != null }.takeLast(12).first().let { first -> history.dropWhile { it !== first } }
+    /**
+     * The months [range] covers: back that many calendar months from this one, starting at the first recorded
+     * month inside it.
+     */
+    fun window(range: TrendRange): List<MonthNetWorth> {
+        val from = range.months?.let { month.minusMonths(it.toLong()) } ?: return history
+        return history.filter { it.month >= from }.dropWhile { it.netWorth == null }
+    }
+
+    /** The ranges worth offering: those the history reaches further back than, and All. */
+    val ranges: List<TrendRange> = TrendRange.entries.filter { range ->
+        range.months?.let { history.first().month < month.minusMonths(it.toLong()) } ?: true
+    }
 }
 
 /**

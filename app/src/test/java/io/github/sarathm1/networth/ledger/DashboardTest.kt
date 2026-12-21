@@ -77,19 +77,28 @@ class DashboardTest {
         val nov = YearMonth.of(2026, 11)
         val expected = listOf(MonthNetWorth(sep, 5_80_000), MonthNetWorth(oct, 5_90_000), MonthNetWorth(nov, null), MonthNetWorth(dec, 6_12_000))
         assertEquals(expected, dashboard()!!.history)
-        assertEquals("all of it fits in a year", expected, dashboard()!!.recent)
     }
 
-    @Test fun `recent history is the last 12 recorded months, however many empty ones lie between`() = runTest {
+    @Test fun `a range runs back in calendar months and starts at its first recorded month`() = runTest {
         val gold = account("Gold", "gold")
-        // 14 recorded months, October 2025 to December 2026, with July 2026 empty.
-        val months = generateSequence(YearMonth.of(2025, 10)) { it.plusMonths(1) }.takeWhile { it <= dec } - YearMonth.of(2026, 7)
+        // January 2025 to December 2026, with December 2025 and July 2026 empty.
+        val empty = setOf(YearMonth.of(2025, 12), YearMonth.of(2026, 7))
+        val months = generateSequence(YearMonth.of(2025, 1)) { it.plusMonths(1) }.takeWhile { it <= dec } - empty
         months.forEachIndexed { i, month -> ledger.record(month, mapOf(gold to 1_000L * (i + 1))) }
 
         val page = dashboard()!!
-        assertEquals(YearMonth.of(2025, 12), page.recent.first().month)
-        assertEquals(12, page.recent.count { it.netWorth != null })
-        assertEquals(YearMonth.of(2025, 10), page.history.first().month)
+        assertEquals("a year back is an empty month, so it starts at the next", YearMonth.of(2026, 1), page.window(TrendRange.Y1).first().month)
+        assertEquals((9..12).map { YearMonth.of(2026, it) }, page.window(TrendRange.M3).map { it.month })
+        assertEquals(page.history, page.window(TrendRange.All))
+        assertEquals(dec, page.window(TrendRange.Y1).last().month)
+    }
+
+    @Test fun `only ranges the history reaches beyond are offered`() = runTest {
+        val gold = account("Gold", "gold")
+        ledger.record(YearMonth.of(2025, 1), mapOf(gold to 1_000))
+        ledger.record(dec, mapOf(gold to 2_000))
+
+        assertEquals(listOf(TrendRange.M3, TrendRange.M6, TrendRange.Y1, TrendRange.All), dashboard()!!.ranges)
     }
 
     @Test fun `the breakdowns go by Member and by type, largest type first`() = runTest {
