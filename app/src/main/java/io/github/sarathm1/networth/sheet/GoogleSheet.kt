@@ -58,7 +58,7 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
         val existing = JSONObject(google.call("GET", "$SHEETS/$sheetId?fields=sheets(properties(sheetId,title),protectedRanges(protectedRangeId),charts(chartId))"))
             .optJSONArray("sheets").objects()
         val ids = existing.associate { it.getJSONObject("properties").let { p -> p.getString("title") to p.getInt("sheetId") } }.toMutableMap()
-        val charted = existing.filter { it.optJSONArray("charts")?.length() ?: 0 > 0 }.map { it.getJSONObject("properties").getInt("sheetId") }.toSet()
+        val charts = existing.mapNotNull { s -> s.optJSONArray("charts")?.optJSONObject(0)?.let { s.getJSONObject("properties").getInt("sheetId") to it.getInt("chartId") } }.toMap()
         val protected = existing.filter { it.optJSONArray("protectedRanges")?.length() ?: 0 > 0 }.map { it.getJSONObject("properties").getInt("sheetId") }.toSet()
         val requests = JSONArray()
         var next = (ids.values.maxOrNull() ?: 0) + 1
@@ -80,7 +80,12 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
             }
             requests.put(JSONObject().put("updateCells", JSONObject().put("rows", rows).put("fields", "userEnteredValue,userEnteredFormat")
                 .put("start", JSONObject().put("sheetId", sheet).put("rowIndex", 0).put("columnIndex", 0))))
-            if (tab.netWorthChart && sheet !in charted) requests.put(netWorthChart(sheet, header = tab.frozenRows - 1, rows = height, beside = width))
+            // An existing chart gets its spec set again, so a fix to it reaches Sheets that already have one.
+            if (tab.netWorthChart) {
+                val spec = netWorthChartSpec(sheet, header = tab.frozenRows - 1, rows = height)
+                requests.put(charts[sheet]?.let { id -> JSONObject().put("updateChartSpec", JSONObject().put("chartId", id).put("spec", spec)) }
+                    ?: JSONObject().put("addChart", JSONObject().put("chart", JSONObject().put("spec", spec).put("position", netWorthChartPosition(sheet, header = tab.frozenRows - 1, beside = width)))))
+            }
             if (sheet !in protected) requests.put(JSONObject().put("addProtectedRange", JSONObject().put("protectedRange", JSONObject()
                 .put("range", JSONObject().put("sheetId", sheet)).put("warningOnly", true).put("description", "Written by the NetWorth app: edits are overwritten"))))
         }
@@ -110,22 +115,24 @@ class GoogleSheet(private val google: GoogleAccess, private val tag: String) : S
 private const val CHART_COLUMNS = 10
 
 /**
- * One line chart of Month against Net worth over a fixed range, oldest on the left although rows are newest
- * first. Blank rows past the data aren't plotted. Placed beside the table so it covers no values.
+ * One line chart of Month against Net worth over a fixed range. Months are dates, so Sheets draws them as a time
+ * axis in date order, oldest on the left, although rows are newest first: the domain must not be reversed.
+ * Blank rows past the data aren't plotted.
  */
-private fun netWorthChart(sheet: Int, header: Int, rows: Int, beside: Int): JSONObject {
+private fun netWorthChartSpec(sheet: Int, header: Int, rows: Int): JSONObject {
     fun column(c: Int) = JSONObject().put("sourceRange", JSONObject().put("sources", JSONArray().put(JSONObject()
         .put("sheetId", sheet).put("startRowIndex", header).put("endRowIndex", rows).put("startColumnIndex", c).put("endColumnIndex", c + 1))))
-    val spec = JSONObject().put("title", "Household net worth").put("hiddenDimensionStrategy", "SKIP_HIDDEN_ROWS_AND_COLUMNS")
+    return JSONObject().put("title", "Household net worth").put("hiddenDimensionStrategy", "SKIP_HIDDEN_ROWS_AND_COLUMNS")
         .put("basicChart", JSONObject().put("chartType", "LINE").put("legendPosition", "NO_LEGEND").put("headerCount", 1)
             .put("axis", JSONArray().put(JSONObject().put("position", "BOTTOM_AXIS")).put(JSONObject().put("position", "LEFT_AXIS")))
-            .put("domains", JSONArray().put(JSONObject().put("domain", column(0)).put("reversed", true)))
+            .put("domains", JSONArray().put(JSONObject().put("domain", column(0))))
             .put("series", JSONArray().put(JSONObject().put("series", column(1)).put("targetAxis", "LEFT_AXIS"))))
-    val position = JSONObject().put("overlayPosition", JSONObject()
-        .put("anchorCell", JSONObject().put("sheetId", sheet).put("rowIndex", header).put("columnIndex", beside + 1))
-        .put("widthPixels", 600).put("heightPixels", 320))
-    return JSONObject().put("addChart", JSONObject().put("chart", JSONObject().put("spec", spec).put("position", position)))
 }
+
+/** Beside the table, in spare columns, so the chart covers no values. */
+private fun netWorthChartPosition(sheet: Int, header: Int, beside: Int): JSONObject = JSONObject().put("overlayPosition", JSONObject()
+    .put("anchorCell", JSONObject().put("sheetId", sheet).put("rowIndex", header).put("columnIndex", beside + 1))
+    .put("widthPixels", 600).put("heightPixels", 320))
 
 private fun cell(cell: Cell, header: Boolean): JSONObject {
     val format = JSONObject()

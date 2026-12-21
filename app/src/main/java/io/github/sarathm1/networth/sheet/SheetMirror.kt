@@ -46,7 +46,14 @@ private fun takenOver(meta: Map<String, String>, me: Device): Boolean = meta["ed
  * Identifies the Household as pushed, the same from one run of the app to the next. hashCode()
  * won't do: an enum's hash (such as an Account Type's side) is different in every process.
  */
-private fun HouseholdExport.fingerprint(): Int = toString().hashCode()
+private fun HouseholdExport.fingerprint(layout: Int): Int = "$layout|$this".hashCode()
+
+/**
+ * The shape of what a push writes: its tabs, formats and the Overview chart. Bump it with any change to that
+ * shape, so each phone rewrites its Sheet once even when the Household hasn't changed.
+ * 2: the Overview chart's time axis no longer runs backwards.
+ */
+const val SHEET_LAYOUT = 2
 
 private val SheetCheck.Found.revision get() = meta["revision"]?.toLongOrNull() ?: 0
 
@@ -64,6 +71,7 @@ class SheetMirror(
     private val device: suspend () -> Device,
     private val title: String,
     private val clock: () -> Instant = Instant::now,
+    private val layout: Int = SHEET_LAYOUT,
 ) {
     /**
      * Links [email]'s Drive. An empty phone restores the newest Sheet the app made there, if any;
@@ -150,7 +158,7 @@ class SheetMirror(
             state.takenOverBy != null -> MirrorStatus.TakenOver(state.takenOverBy, state.takenOverAt)
             state.trashed -> MirrorStatus.Trashed
             state.signInNeeded -> MirrorStatus.SignInNeeded
-            state.pushedHash == household.fingerprint() && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt, state.newSheet)
+            state.pushedHash == household.fingerprint(layout) && state.pushedAt != null -> MirrorStatus.Saved(state.pushedAt, state.newSheet)
             else -> MirrorStatus.Behind
         }
     }
@@ -182,7 +190,7 @@ class SheetMirror(
                         store.update { it.copy(takenOverBy = check.meta["editorName"] ?: "Another phone", takenOverAt = check.meta["pushedAt"]?.let(Instant::parse)) }
                         PushResult.Stopped
                     }
-                    state.pushedHash == household.fingerprint() && !state.signInNeeded && !state.trashed -> PushResult.Done
+                    state.pushedHash == household.fingerprint(layout) && !state.signInNeeded && !state.trashed -> PushResult.Done
                     else -> write(id, household, maxOf(check.revision, state.revision) + 1, me)
                 }
             }
@@ -193,7 +201,7 @@ class SheetMirror(
         val at = clock()
         val meta = listOf("schemaVersion" to "1", "editorDevice" to me.id, "editorName" to me.name, "revision" to "$revision", "pushedAt" to at.toString())
         sheet.write(id, sheetTabs(household, meta, headline = "NetWorth · updated ${indianTime(at)} from ${me.name} · written by the app, edits are overwritten"))
-        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.fingerprint(), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
+        store.update { it.copy(revision = revision, pushedAt = at, pushedHash = household.fingerprint(layout), signInNeeded = false, takenOverBy = null, takenOverAt = null, trashed = false) }
         return PushResult.Done
     }
 
