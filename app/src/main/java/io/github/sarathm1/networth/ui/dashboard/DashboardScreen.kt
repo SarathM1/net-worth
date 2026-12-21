@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.sarathm1.networth.ledger.Dashboard
 import io.github.sarathm1.networth.ledger.MonthNetWorth
+import io.github.sarathm1.networth.ledger.trendStart
 import io.github.sarathm1.networth.money.formatRupees
 import io.github.sarathm1.networth.money.formatShare
 import io.github.sarathm1.networth.ui.components.ChangeLine
@@ -135,9 +136,10 @@ private fun Headline(state: DashboardState, page: Dashboard, months: List<MonthN
     SerifMoney(page.netWorth, 48f, Modifier.padding(top = 6.dp))
     val year = page.month.year
     page.previous?.let { ChangeLine(page.netWorth, it.netWorth!!, monthName(it.month, year)) } ?: Note("First month on record")
-    val start = months.first()
-    if (months.size > 2 && start.month != page.previous?.month) {
-        ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(months.size - 1, "month")}")
+    val start = trendStart(months)
+    val span = months.size - 1 - months.indexOf(start)
+    if (span > 1 && start.month != page.previous?.month) {
+        ChangeLine(page.netWorth, start.netWorth!!, monthName(start.month, year), Modifier.padding(top = 2.dp), over = "over ${countOf(span, "month")}")
     }
     StatusLine(state.sheet, Modifier.padding(top = 8.dp))
     SheetNotices(Modifier.padding(top = 12.dp))
